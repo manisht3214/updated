@@ -64,6 +64,11 @@ $departmentOptions = $pdo->query("
     FROM def_department
     ORDER BY OFFICE_UNICODE, OFFCODE
 ")->fetchAll();
+$nationalityOptions = $pdo->query("
+    SELECT country
+    FROM def_nationality
+    ORDER BY country ASC
+")->fetchAll(PDO::FETCH_ASSOC);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireAdmin('login.php');
@@ -243,6 +248,14 @@ if (isAdmin()) {
 $pageTitle = $person['full_name'];
 $profileDataPage = true;
 $editDateOfBirth = (string)($profileEditValues['date_of_birth'] ?? '');
+$profileEditNationality = (string)($profileEditValues['nationality'] ?? '');
+$profileNationalityOptionExists = false;
+foreach ($nationalityOptions as $nationalityOption) {
+    if ($nationalityOption['country'] === $profileEditNationality) {
+        $profileNationalityOptionExists = true;
+        break;
+    }
+}
 if ($editDateOfBirth === '0000-00-00') {
     $editDateOfBirth = '';
 }
@@ -312,6 +325,9 @@ require_once 'includes/header.php';
                 </div>
                 <div class="profile-detail">
                     <span>Department / Unit</span><strong><?= $displayProfileValue($person['department_name'] ?? '') ?></strong>
+                </div>
+                <div class="profile-detail">
+                    <span>Posting Date</span><strong><?= $displayProfileValue($person['posting_date'] ?? '') ?></strong>
                 </div>
                 <div class="profile-detail">
                     <span>Gender</span><strong><?= $displayProfileValue($person['gender'] ?? '') ?></strong>
@@ -506,6 +522,11 @@ require_once 'includes/header.php';
                                 </select>
                             </div>
                             <div class="profile-edit-field">
+                                <label for="profileEditGender" class="form-label">Posting Date</label>
+                                <input id="profileEditGender" class="form-control" name="posting_date" maxlength="30"
+                                       value="<?= e($profileEditValues['posting_date'] ?? '') ?>">
+                            </div>
+                            <div class="profile-edit-field">
                                 <label for="profileEditGender" class="form-label">Gender</label>
                                 <input id="profileEditGender" class="form-control" name="gender" maxlength="30"
                                        value="<?= e($profileEditValues['gender'] ?? '') ?>">
@@ -514,27 +535,7 @@ require_once 'includes/header.php';
                                 <label for="profileEditDob" class="form-label">Date of Birth</label>
                                 <input type="date" id="profileEditDob" class="form-control" name="date_of_birth"
                                        value="<?= e($editDateOfBirth) ?>">
-                             <div class="col-md-6">
-                    <label class="form-label">Nationality</label>
-                    <select name="nationality" class="form-select" required>
-                        <option value=""> Select Country</option>
-                        <option value="Nepal"> Nepal</option>
-                        <option value="India"> India</option>
-                        <option value="Pakistan"> Pakistan</option>
-                        <option value="Bhutan"> Bhutan</option>
-                        <option value="America"> America</option>
-                        <option value="China"> China</option>
-                        <option value="Ghana"> Ghana</option>
-                        <option value="Maldives"> Maldives</option>
-                        <option value="Canada"> Canada</option>
-                        <option value="UK"> UK</option>
-                        <option value="Germany"> Germany</option>
-                        <option value="France"> France</option>
-                        <option value="South Korea"> South Korea</option>
-                        <option value="Bangladesh"> Bangladesh</option>
-                        <option value="Japan"> Japan</option>
-        </select>
-                </div>
+                            </div>
                             <div class="profile-edit-field">
                                 <label for="profileEditPassport" class="form-label">Passport Number</label>
                                 <input id="profileEditPassport" class="form-control" name="passport_no" maxlength="100"
@@ -549,6 +550,28 @@ require_once 'includes/header.php';
                                 <label for="profileEditContact" class="form-label">Contact Number</label>
                                 <input id="profileEditContact" class="form-control" name="contact_no" maxlength="100"
                                        value="<?= e($profileEditValues['contact_no'] ?? '') ?>">
+                            </div>
+                            <div class="profile-edit-field">
+                                <label for="profileEditNationalID" class="form-label">National ID</label>
+                                <input id="profileEditNationalID" class="form-control" name="national_id" maxlength="100"
+                                       value="<?= e($profileEditValues['national_id'] ?? '') ?>">
+                            </div>
+                            <div class="profile-edit-field">
+                                <label for="profileEditNationality" class="form-label">Nationality</label>
+                                <select id="profileEditNationality" name="nationality" class="form-select">
+                                    <option value="">Select Nationality</option>
+                                    <?php if ($profileEditNationality !== '' && !$profileNationalityOptionExists): ?>
+                                        <option value="<?= e($profileEditNationality) ?>" selected>
+                                            <?= e($profileEditNationality) ?>
+                                        </option>
+                                    <?php endif; ?>
+                                    <?php foreach ($nationalityOptions as $nationalityOption): ?>
+                                        <option value="<?= e($nationalityOption['country']) ?>"
+                                            <?= $profileEditNationality === $nationalityOption['country'] ? 'selected' : '' ?>>
+                                            <?= e($nationalityOption['country']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
                             </div>
                             <div class="profile-edit-field">
                                 <label for="profileEditEmail" class="form-label">Email</label>

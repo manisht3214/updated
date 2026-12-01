@@ -82,6 +82,7 @@ $addPersonValues = [
     'position' => '',
     'gender' => '',
     'date_of_birth' => '',
+    'posting_date' => '',
     'status' => 'active',
     'biography' => ''
 ];
@@ -129,7 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
     ) {
         $addPersonError = 'The request could not be verified. Please reopen the form and try again.';
     } else {
-        foreach (['full_name', 'nationality','national_id', 'email', 'personal_number', 'position', 'gender', 'date_of_birth', 'status', 'biography'] as $field) {
+        foreach (['full_name', 'nationality','national_id', 'email', 'personal_number', 'position', 'gender', 'date_of_birth', 'posting_date', 'status', 'biography'] as $field) {
             $value = $_POST[$field] ?? '';
             $addPersonValues[$field] = is_string($value) ? trim($value) : '';
         }
@@ -164,6 +165,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
         $position = $addPersonValues['position'];
         $gender = $addPersonValues['gender'];
         $dateOfBirth = $addPersonValues['date_of_birth'];
+        $postingDate = $addPersonValues['posting_date'];
         $status = $addPersonValues['status'];
         $biography = $addPersonValues['biography'];
         $national_id = $addPersonValues['national_id'];
@@ -195,6 +197,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
             )
         ) {
             $addPersonError = 'Enter a valid date of birth.';
+        } elseif (
+            $postingDate !== ''
+            && (
+                !preg_match('/^\d{4}-\d{2}-\d{2}$/', $postingDate)
+                || !checkdate(
+                    (int)substr($postingDate, 5, 2),
+                    (int)substr($postingDate, 8, 2),
+                    (int)substr($postingDate, 0, 4)
+                )
+            )
+        ) {
+            $addPersonError = 'Enter a valid posting date.';
         } else {
             if ($rankCode !== null) {
                 $rankCheck = $pdo->prepare("SELECT COUNT(*) FROM def_rank WHERE rank_code = ?");
@@ -287,8 +301,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
                 $insertPerson = $pdo->prepare("
                     INSERT INTO tbl_player
                     (full_name, nationality, email, personal_no, rank_code, offcode,
-                     gender, date_of_birth, biography,national_id, photo, status)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     gender, date_of_birth,posting_date, biography,national_id, photo, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
                 $insertPerson->execute([
                     $name,
@@ -299,6 +313,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
                     $offcode,
                     $gender !== '' ? $gender : null,
                     $dateOfBirth !== '' ? $dateOfBirth : null,
+                    $postingDate !== '' ? $postingDate : null,
                     $biography !== '' ? $biography : null,
                     $national_id !== '' ? $national_id : null,
                     $photo,
@@ -329,6 +344,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
                     'offcode' => $offcode,
                     'gender' => $gender !== '' ? $gender : null,
                     'date_of_birth' => $dateOfBirth !== '' ? $dateOfBirth : null,
+                    'posting_date' => $postingDate !== '' ? $postingDate : null,
                     'biography' => $biography !== '' ? $biography : null,
                     'national_id' => $national_id !== '' ? $national_id : null,
                     'photo' => $photo,
@@ -624,6 +640,11 @@ require_once 'includes/header.php';
                                 <label for="addPersonDob" class="form-label">Date of Birth</label>
                                 <input type="date" id="addPersonDob" name="date_of_birth" class="form-control"
                                        value="<?= e($addPersonValues['date_of_birth']) ?>">
+                            </div>
+                            <div class="add-person-form-field">
+                                <label for="addPersonpostingdate" class="form-label">Posting Date</label>
+                                <input type="date" id="addPersonpostingDate" name="posting_date" class="form-control"
+                                       value="<?= e($addPersonValues['posting_date']?? '') ?>">
                             </div>
                             <div class="add-person-form-field">
                                 <label for="addPersonPhoto" class="form-label">Photo</label>
