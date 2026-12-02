@@ -79,7 +79,7 @@ try {
     if ($method === 'GET') {
         $careerStmt = $pdo->prepare("
             SELECT ps.id, ps.sport_id, ps.category_id, s.name AS sport_name, c.name AS category_name,
-                   ps.position, ps.designation, ps.qualification, ps.jersey_number,
+                   ps.position, ps.designation, ps.qualification, ps.jersey_number, ps.club_join_date,
                    COALESCE(dt.team_name, t.name) AS team_name,
                    COALESCE(o.name, do.name) AS organization_name,
                    ps.is_active, ps.statistics, ps.start_date, ps.end_date
@@ -285,6 +285,7 @@ try {
             $position = profileText($fields, 'position', 100);
             $qualification = profileText($fields, 'qualification', 180);
             $jerseyNumber = profileText($fields, 'jersey_number', 20);
+            $clubJoiningDate = profileText($fields, 'club_joining_date', 10);
             $organizationId = profileInteger($fields['organization_id'] ?? '', true);
             $teamRef = profileText($fields, 'team_ref', 30);
 
@@ -332,13 +333,14 @@ try {
             $insertStmt = $pdo->prepare("
                 INSERT INTO person_sports
                     (person_id, sport_id, category_id, organization_id, team_id, def_team_id,
-                     designation, position, jersey_number, qualification, is_active)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Y')
+                     designation, position, jersey_number, club_join_date, qualification, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Y')
             ");
             $insertStmt->execute([
                 $personId, $sportId, $categoryId, $organizationId, $teamId, $defTeamId,
                 $role !== '' ? $role : null, $position !== '' ? $position : null,
                 $jerseyNumber !== '' ? $jerseyNumber : null,
+                $clubJoiningDate !== '' ? $clubJoiningDate : null,
                 $qualification !== '' ? $qualification : null
             ]);
             $rowId = (int)$pdo->lastInsertId();

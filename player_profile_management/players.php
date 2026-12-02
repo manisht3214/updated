@@ -638,13 +638,14 @@ require_once 'includes/header.php';
                             </div>
                             <div class="add-person-form-field">
                                 <label for="addPersonDob" class="form-label">Date of Birth</label>
-                                <input type="date" id="addPersonDob" name="date_of_birth" class="form-control"
+                                <input type="text" id="addPersonDob" name="date_of_birth" class="form-control date-picker" placeholder="YYYY-MM-DD"
                                        value="<?= e($addPersonValues['date_of_birth']) ?>">
                             </div>
                             <div class="add-person-form-field">
                                 <label for="addPersonpostingdate" class="form-label">Posting Date</label>
-                                <input type="date" id="addPersonpostingDate" name="posting_date" class="form-control"
-                                       value="<?= e($addPersonValues['posting_date']?? '') ?>">
+                                <input type="text" id="addPersonpostingDate" name="posting_date" class="form-control date-picker" placeholder="YYYY-MM-DD"
+                                       value="<?= e($addPersonValues['posting_date']) ?>">
+                
                             </div>
                             <div class="add-person-form-field">
                                 <label for="addPersonPhoto" class="form-label">Photo</label>

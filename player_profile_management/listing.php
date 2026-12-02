@@ -45,6 +45,7 @@ if ($category['entity_type'] === 'person') {
             ps.position,
             ps.designation,
             ps.jersey_number,
+            ps.club_join_date,
             ps.qualification,
             COALESCE(dt.team_name, t.name) AS team_name
         FROM person_sports ps

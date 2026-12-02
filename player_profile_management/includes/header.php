@@ -35,6 +35,7 @@ function navActive($target) {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
     <link href="<?= $basePath ?>assets/css/style.css?v=<?= (int)filemtime(__DIR__ . '/../assets/css/style.css') ?>" rel="stylesheet">
+    <link href="<?= $basePath ?>assets/css/nepaliDatePicker.min.css" rel="stylesheet">
 </head>
 <body>
 <?php require __DIR__ . '/loader.php'; ?>

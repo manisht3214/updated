@@ -366,14 +366,14 @@ require_once 'includes/header.php';
 
 <div class="row g-4">
     <div class="col-12">
-        <div class="card border-0 shadow-sm rounded-4">
+        <div class="card border-0 shadow-sm rounded-4 career-professional-card">
             <div class="card-body p-4">
                 <h5 class="fw-bold mb-3">Career & Professional Information</h5>
                 <div class="table-responsive">
-                    <table class="table align-middle" data-profile-section="career">
+                    <table class="table align-middle profile-career-table" data-profile-section="career">
                         <thead>
                             <tr>
-                                <!-- <th>Sport</th> -->
+                                <th>Sport</th>
                                 <th>Category</th>
                                 <th>Position / Role</th>
                                 <th>Qualification</th>

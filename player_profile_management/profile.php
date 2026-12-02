@@ -22,6 +22,7 @@ $stmt = $pdo->prepare("
         ps.position,
         ps.designation,
         ps.jersey_number,
+        ps.club_join_date,
         ps.qualification,
         ps.statistics,
         ps.start_date,
@@ -160,13 +161,13 @@ require_once 'includes/header.php';
             </div>
         </div>
 
-        <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card border-0 shadow-sm rounded-4 mb-4 career-professional-card">
             <div class="card-body p-4">
 
                 <h5 class="fw-bold mb-3">Career & Professional Information</h5>
 
                 <div class="table-responsive">
-                    <table class="table">
+                    <table class="table profile-career-details-table">
                         <tr>
                             <th>Sport</th>
                             <td><?= e($person['sport_name'] ?: '-') ?></td>
@@ -197,7 +198,7 @@ require_once 'includes/header.php';
                         </tr>
                         <tr>
                             <th>Club Join Date</th>
-                            <td><?= e($person['jersey_number'] ?: '-') ?></td>
+                            <td><?= e($person['club_join_date'] ?: '-') ?></td>
                         </tr>
                     </table>
                 </div>

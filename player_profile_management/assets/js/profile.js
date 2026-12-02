@@ -84,6 +84,17 @@
         function renderTable(section, rows, columns) {
             const $table = $('[data-profile-section="' + section + '"]');
             const $body = $table.find("tbody").empty();
+            const labels = $table.find("thead th").map(function () {
+                return $(this).text().trim();
+            }).get();
+
+            function labelCells($row) {
+                $row.children("td").each(function (index) {
+                    if (labels[index]) {
+                        $(this).attr("data-label", labels[index]);
+                    }
+                });
+            }
 
             if (!rows.length) {
                 const colspan = $table.find("thead th").length - (isAdmin ? 1 : 0);
@@ -94,6 +105,7 @@
                     $emptyRow.append(actionCell(section));
                 }
                 $body.append($emptyRow);
+                labelCells($emptyRow);
             }
 
             rows.forEach(function (item) {
@@ -107,6 +119,7 @@
                 if (isAdmin) {
                     $row.append(actionCell(section, item.id));
                 }
+                labelCells($row);
                 $body.append($row);
             });
         }
@@ -126,7 +139,8 @@
                     function (item) { return item.qualification; },
                     function (item) { return item.team_name; },
                     function (item) { return item.organization_name; },
-                    function (item) { return item.jersey_number; }
+                    function (item) { return item.jersey_number; },
+                    function (item) { return item.club_join_date; }
                 ]);
                 renderTable("achievements", profileData.achievements, [
                     function (item) { return item.sport_name; },
@@ -215,7 +229,8 @@
                     fieldCell(inputControl("Qualification", "qualification", "text", false)),
                     fieldCell(selectControl("Team / Club", "team_ref", false, selectOptions(profileData.options.teams, "value", "name"))),
                     fieldCell(selectControl("Organization", "organization_id", false, selectOptions(profileData.options.organizations, "id", "name"))),
-                    fieldCell(inputControl("Jersey Number", "jersey_number", "text", false))
+                    fieldCell(inputControl("Jersey Number", "jersey_number", "text", false)),
+                    fieldCell(inputControl("Club Joining", "club_joining_date", "date", false))
                 ];
             } else if (section === "achievements") {
                 cells = [
@@ -303,6 +318,12 @@
             }).append($("<i>", { class: "bi bi-x-lg", "aria-hidden": "true" })));
             $actions.append($buttons);
             $row.append($actions);
+            $row.children("td").each(function (index) {
+                const label = $table.find("thead th").eq(index).text().trim();
+                if (label) {
+                    $(this).attr("data-label", label);
+                }
+            });
             if ($insertAfter && $insertAfter.length) {
                 $insertAfter.after($row);
             } else {

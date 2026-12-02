@@ -72,6 +72,7 @@ require_once '../includes/header.php';
                     <select name="user_type" class="form-select">
                         <option value="user">User</option>
                         <option value="admin">Admin</option>
+                      
                     </select>
                 </div>
 

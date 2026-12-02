@@ -1202,6 +1202,83 @@ img {
     .profile-header-title-row {
         align-items: center;
     }
+
+    .career-professional-card .card-body {
+        padding: 1rem;
+    }
+
+    .career-professional-card .table-responsive {
+        overflow: visible;
+        border: 0;
+        border-radius: 0;
+    }
+
+    .profile-career-table,
+    .profile-career-details-table {
+        margin-bottom: 0;
+    }
+
+    .profile-career-table thead {
+        display: none;
+    }
+
+    .profile-career-table tbody,
+    .profile-career-table tbody tr,
+    .profile-career-table tbody td {
+        display: block;
+        width: 100%;
+    }
+
+    .profile-career-table tbody tr {
+        border: 1px solid var(--color-border);
+        border-radius: var(--border-radius-lg);
+        background: var(--color-white);
+        margin-bottom: 0.75rem;
+        padding: 0.35rem 0.75rem;
+    }
+
+    .profile-career-table tbody td {
+        display: grid;
+        grid-template-columns: minmax(112px, 42%) minmax(0, 1fr);
+        gap: 0.75rem;
+        align-items: center;
+        border: 0;
+        border-bottom: 1px solid var(--color-gray-200);
+        padding: 0.65rem 0;
+        overflow-wrap: anywhere;
+        text-align: left;
+    }
+
+    .profile-career-table tbody td::before {
+        content: attr(data-label);
+        color: var(--color-text-muted);
+        font-size: 0.75rem;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+    }
+
+    .profile-career-table tbody td:last-child {
+        border-bottom: 0;
+    }
+
+    .profile-career-table tbody td:last-child:empty {
+        display: none;
+    }
+
+    .profile-career-details-table tr {
+        display: grid;
+        grid-template-columns: minmax(112px, 42%) minmax(0, 1fr);
+        border-bottom: 1px solid var(--color-gray-200);
+    }
+
+    .profile-career-details-table th,
+    .profile-career-details-table td {
+        width: auto;
+        border: 0;
+        padding: 0.65rem 0.35rem;
+        overflow-wrap: anywhere;
+    }
 }
 
 .table-avatar {
