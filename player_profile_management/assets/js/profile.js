@@ -264,7 +264,7 @@
                     fieldCell(inputControl("Injured Body Part", "injured_body_part", "text", false)),
                     fieldCell(inputControl("Possible Return Date", "expected_return_date", "date", false)),
                     fieldCell(inputControl("Recovered Date", "recovered_date", "date", false)),
-                    fieldCell(inputControl("Attachment URL", "attachment_url", "url", false)),
+                    fieldCell(inputControl("Photo", "photo", "file", false)),
                     fieldCell(inputControl("Doctor Notes", "doctor_notes", "text", false))
                 ];
             }

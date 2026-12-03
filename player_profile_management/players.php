@@ -11,6 +11,7 @@ ensureDefTeamsSchema($pdo);
 $pageTitle = 'Sportsman Directory';
 $directoryPhoto = static function ($photo) {
     $filename = basename((string)$photo);
+  
 
     if ($filename === '') {
         return '';
@@ -83,6 +84,9 @@ $addPersonValues = [
     'gender' => '',
     'date_of_birth' => '',
     'posting_date' => '',
+    'contact_no' => '',
+    'citizenship_no' => '',
+    'passport_no' => '',
     'status' => 'active',
     'biography' => ''
 ];
@@ -130,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
     ) {
         $addPersonError = 'The request could not be verified. Please reopen the form and try again.';
     } else {
-        foreach (['full_name', 'nationality','national_id', 'email', 'personal_number', 'position', 'gender', 'date_of_birth', 'posting_date', 'status', 'biography'] as $field) {
+        foreach (['full_name','citizenship_no','passport_no','contact_no', 'nationality','national_id', 'email', 'personal_number', 'position', 'gender', 'date_of_birth', 'posting_date', 'status', 'biography'] as $field) {
             $value = $_POST[$field] ?? '';
             $addPersonValues[$field] = is_string($value) ? trim($value) : '';
         }
@@ -164,6 +168,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
         $email = $addPersonValues['email'];
         $position = $addPersonValues['position'];
         $gender = $addPersonValues['gender'];
+        $contactNo = $addPersonValues['contact_no'];
+        $citizenshipNo = $addPersonValues['citizenship_no'];
+        $passportNo = $addPersonValues['passport_no'];
         $dateOfBirth = $addPersonValues['date_of_birth'];
         $postingDate = $addPersonValues['posting_date'];
         $status = $addPersonValues['status'];
@@ -185,29 +192,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
             $addPersonError = 'Enter a valid email address.';
         } elseif (!in_array($gender, $validGenders, true) || !in_array($status, $validStatuses, true)) {
             $addPersonError = 'Choose a valid gender and status.';
+           
+exit;
         } elseif (
             $dateOfBirth !== ''
-            && (
-                !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateOfBirth)
-                || !checkdate(
-                    (int)substr($dateOfBirth, 5, 2),
-                    (int)substr($dateOfBirth, 8, 2),
-                    (int)substr($dateOfBirth, 0, 4)
-                )
+             && !preg_match('/^[०-९]{4}-[०-९]{1,2}-[०-९]{1,2}$/u', $dateOfBirth)
+                // || !checkdate(
+                //     (int)substr($dateOfBirth, 5, 2),
+                //     (int)substr($dateOfBirth, 8, 2),
+                //     (int)substr($dateOfBirth, 0, 4)
+                // )
             )
-        ) {
+        {
             $addPersonError = 'Enter a valid date of birth.';
         } elseif (
             $postingDate !== ''
-            && (
-                !preg_match('/^\d{4}-\d{2}-\d{2}$/', $postingDate)
-                || !checkdate(
-                    (int)substr($postingDate, 5, 2),
-                    (int)substr($postingDate, 8, 2),
-                    (int)substr($postingDate, 0, 4)
-                )
-            )
-        ) {
+            
+            && !preg_match('/^[०-९]{4}-[०-९]{1,2}-[०-९]{1,2}$/u', $postingDate)
+                // || !checkdate(
+                //     (int)substr($postingDate, 5, 2),
+                //     (int)substr($postingDate, 8, 2),
+                //     (int)substr($postingDate, 0, 4)
+                // )
+        )
+         {
             $addPersonError = 'Enter a valid posting date.';
         } else {
             if ($rankCode !== null) {
@@ -300,9 +308,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
                 $pdo->beginTransaction();
                 $insertPerson = $pdo->prepare("
                     INSERT INTO tbl_player
-                    (full_name, nationality, email, personal_no, rank_code, offcode,
+                    (full_name, nationality, email, personal_no, rank_code, offcode,passport_no,contact_no,citizenship_no,
                      gender, date_of_birth,posting_date, biography,national_id, photo, status)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?, ?, ?)
                 ");
                 $insertPerson->execute([
                     $name,
@@ -311,6 +319,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
                     $addPersonValues['personal_number'] !== '' ? $addPersonValues['personal_number'] : null,
                     $rankCode,
                     $offcode,
+                    $passportNo !== '' ? $passportNo : null,
+                    $contactNo !== '' ? $contactNo : null,
+                    $citizenshipNo !== '' ? $citizenshipNo : null,
                     $gender !== '' ? $gender : null,
                     $dateOfBirth !== '' ? $dateOfBirth : null,
                     $postingDate !== '' ? $postingDate : null,
@@ -347,6 +358,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
                     'posting_date' => $postingDate !== '' ? $postingDate : null,
                     'biography' => $biography !== '' ? $biography : null,
                     'national_id' => $national_id !== '' ? $national_id : null,
+                    'contact_no' => $contactNo !== '' ? $contactNo : null,
+                    'citizenship_no' => $citizenshipNo !== '' ? $citizenshipNo : null,
+                    'passport_no' => $passportNo !== '' ? $passportNo : null,
                     'photo' => $photo,
                     'status' => $status,
                     'sport_engagement' => [
@@ -391,6 +405,9 @@ if ($q !== '') {
         p.full_name LIKE ?
         OR p.personal_no LIKE ?
         OR p.nationality LIKE ?
+        OR p.passport_no LIKE ?
+        OR p.citizenship_no LIKE ?
+        OR p.contact_no LIKE ?
         OR p.email LIKE ?
         OR p.biography LIKE ?
         OR s.name LIKE ?
@@ -638,12 +655,12 @@ require_once 'includes/header.php';
                             </div>
                             <div class="add-person-form-field">
                                 <label for="addPersonDob" class="form-label">Date of Birth</label>
-                                <input type="text" id="addPersonDob" name="date_of_birth" class="form-control date-picker" placeholder="YYYY-MM-DD"
+                                <input type="text" id="addPersonDob" name="date_of_birth" class="form-control date-picker" placeholder="वर्ष-महिना-दिन"
                                        value="<?= e($addPersonValues['date_of_birth']) ?>">
                             </div>
                             <div class="add-person-form-field">
                                 <label for="addPersonpostingdate" class="form-label">Posting Date</label>
-                                <input type="text" id="addPersonpostingDate" name="posting_date" class="form-control date-picker" placeholder="YYYY-MM-DD"
+                                <input type="text" id="addPersonpostingDate" name="posting_date" class="form-control date-picker" placeholder="वर्ष-महिना-दिन"
                                        value="<?= e($addPersonValues['posting_date']) ?>">
                 
                             </div>
@@ -652,6 +669,23 @@ require_once 'includes/header.php';
                                 <input type="file" id="addPersonPhoto" name="photo" class="form-control"
                                        accept="image/jpeg,image/png,image/webp">
                                 <small class="text-secondary">JPG, PNG, or WEBP; maximum 5MB.</small>
+                            </div>
+                            <div class="add-person-form-field">
+                                <label for="addPersonContactNo" class="form-label">Contact no.</label>
+                                <input type="text" id="addPersonContactNo" name="contact_no" class="form-control" placeholder="Enter Contact no.">
+                                <small class="text-secondary"></small>
+                            </div>
+                            <div class="add-person-form-field">
+                                <label for="addPersonPhoto" class="form-label">Passport no.</label>
+                                <input type="text" id="addPersonPassportNo" name="passport_no" class="form-control" placeholder="Enter Password no.">
+                                       
+                                <small class="text-secondary"></small>
+                            </div>
+                            <div class="add-person-form-field">
+                                <label for="addPersonCitizenshipNo" class="form-label">Citizenship no.</label>
+                                <input type="text" id="addPersonCitizenshipNo" name="citizenship_no" class="form-control" placeholder="Enter Citizenship no.">
+                                       
+                                <small class="text-secondary"></small>
                             </div>
                             <div class="add-person-form-field">
                                 <label for="addPersonStatus" class="form-label">Status</label>
@@ -682,7 +716,7 @@ require_once 'includes/header.php';
                             <div class="add-person-form-field">
                                 <label for="addPersonNationalId" class="form-label">National ID</label>
                                 <input type="text" id="addPersonNationalId" name="national_id" class="form-control"
-                                       value="<?= e($addPersonValues['national_id']?? '') ?>" required>
+                                       value="<?= e($addPersonValues['national_id']?? '') ?>">
                             </div>
                             <div class="add-person-form-field add-person-form-wide">
                                 <label for="addPersonBiography" class="form-label">Biography</label>
