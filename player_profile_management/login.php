@@ -37,11 +37,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $user = currentUser();
             ensureUserActionLogsTable($pdo);
             $pdo->beginTransaction();
+
             logUserAction('login', 'user_session', $user['id'] ?? $user['username'], null, [
                 'username' => $user['username'] ?? '',
-                'user_type' => $user['user_type'] ?? 'user'
+                'user_type' => $user['user_type'] ?? 'user',
+                'sports_type' => $user['sports_type'] ?? ''
             ]);
+
             $pdo->commit();
+            
             redirectWithToast('index.php', 'Signed in successfully.');
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {

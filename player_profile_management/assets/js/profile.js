@@ -83,6 +83,9 @@
 
         function renderTable(section, rows, columns) {
             const $table = $('[data-profile-section="' + section + '"]');
+            if (!$table.length) {
+                return;
+            }
             const $body = $table.find("tbody").empty();
             const labels = $table.find("thead th").map(function () {
                 return $(this).text().trim();

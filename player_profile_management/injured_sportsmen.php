@@ -4,6 +4,28 @@ require_once 'includes/functions.php';
 
 requireLogin();
 
+$currentUser = currentUser() ?? [];
+$userType = (string)($currentUser['user_type'] ?? '');
+if (!in_array($userType, ['1', '2', '3'], true)) {
+    http_response_code(403);
+    exit('Access denied.');
+}
+$assignedSportId = null;
+if ($userType === '3') {
+    $sportsType = $currentUser['sports_type'] ?? '';
+    if (!is_scalar($sportsType) || !ctype_digit(trim((string)$sportsType))) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
+    $assignedSportId = (int)$sportsType;
+    $sportCheck = $pdo->prepare("SELECT COUNT(*) FROM tbl_sports WHERE id = ? AND status = 1");
+    $sportCheck->execute([$assignedSportId]);
+    if ($assignedSportId < 1 || !(int)$sportCheck->fetchColumn()) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
+}
+
 $pageTitle = 'Injured Sportsman';
 $navActive = 'injured_sportsmen';
 $injuryCondition = "
@@ -11,23 +33,39 @@ $injuryCondition = "
     AND m.health_status = 'Injured'
     AND (m.recovered_date IS NULL OR m.recovered_date = '0000-00-00')
 ";
+$injuryScope = '';
+$injuryParams = [];
+$newerSportScope = '';
+if ($assignedSportId !== null) {
+    $injuryScope = "
+        AND m.sport_id = ?
+        AND EXISTS (
+            SELECT 1 FROM person_sports scoped_ps
+            WHERE scoped_ps.person_id = m.player_id AND scoped_ps.sport_id = ?
+        )
+    ";
+    $injuryParams = [$assignedSportId, $assignedSportId];
+    $newerSportScope = 'AND newer.sport_id = m.sport_id';
+}
+$whereClause = "WHERE {$injuryCondition} {$injuryScope}";
 
-$injuredCountStmt = $pdo->query("
+$injuredCountStmt = $pdo->prepare("
     SELECT COUNT(DISTINCT m.player_id)
     FROM player_medical_records m
     INNER JOIN tbl_player p ON p.id = m.player_id
-    WHERE $injuryCondition
+    {$whereClause}
 ");
+$injuredCountStmt->execute($injuryParams);
 $injuredSportsmanCount = (int)$injuredCountStmt->fetchColumn();
 
-$injuredSportsmen = $pdo->query("
+$injuredStmt = $pdo->prepare("
     SELECT m.id AS medical_record_id, p.id AS person_id, p.full_name, p.photo,
            s.name AS sport_name, m.injury_type, m.injured_body_part,
            m.injured_date, m.expected_return_date
     FROM player_medical_records m
     INNER JOIN tbl_player p ON p.id = m.player_id
     LEFT JOIN tbl_sports s ON s.id = m.sport_id
-    WHERE $injuryCondition
+    {$whereClause}
       AND NOT EXISTS (
           SELECT 1
           FROM player_medical_records newer
@@ -35,13 +73,16 @@ $injuredSportsmen = $pdo->query("
             AND newer.is_active = 'Y'
             AND newer.health_status = 'Injured'
             AND (newer.recovered_date IS NULL OR newer.recovered_date = '0000-00-00')
+            {$newerSportScope}
             AND (
                 newer.injured_date > m.injured_date
                 OR (newer.injured_date = m.injured_date AND newer.id > m.id)
             )
       )
     ORDER BY m.injured_date DESC, m.id DESC
-")->fetchAll();
+");
+$injuredStmt->execute($injuryParams);
+$injuredSportsmen = $injuredStmt->fetchAll();
 
 $displayInjuryDate = static function ($value) {
     $value = (string)($value ?? '');

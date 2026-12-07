@@ -2,7 +2,11 @@
 require_once '../config/database.php';
 require_once '../includes/functions.php';
 
-requireAdmin('../login.php');
+requireLogin('../login.php');
+if (!isUserManager()) {
+    http_response_code(403);
+    exit('Access denied.');
+}
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);

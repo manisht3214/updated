@@ -83,7 +83,7 @@ function sanitizeActionLogData($data) {
 
 function logUserAction($action, $entityType, $entityId = null, $oldData = null, $newData = null) {
     $pdo = $GLOBALS['pdo'] ?? null;
-    ensureUserActionLogsTable($pdo);
+ensureUserActionLogsTable($pdo);
 
     $actor = currentUser() ?? [];
     $oldJson = $oldData === null
@@ -156,15 +156,83 @@ function ensureDefaultUsersTable() {
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 username VARCHAR(100) NOT NULL UNIQUE,
                 password VARCHAR(255) NOT NULL,
-                user_type ENUM('admin','user') NOT NULL DEFAULT 'user',
+                user_type VARCHAR(10) NOT NULL DEFAULT '2',
+                sports_type VARCHAR(100) DEFAULT NULL,
                 full_name VARCHAR(150) DEFAULT NULL,
+                status ENUM('active','inactive') NOT NULL DEFAULT 'active',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ");
 
+        $columns = $GLOBALS['pdo']->query("SHOW COLUMNS FROM users")->fetchAll(PDO::FETCH_ASSOC);
+        $columnNames = array_column($columns, 'Field');
+        $userTypeColumn = null;
+        foreach ($columns as $column) {
+            if ($column['Field'] === 'user_type') {
+                $userTypeColumn = $column;
+                break;
+            }
+        }
+
+        if (
+            $userTypeColumn !== null
+            && (
+                stripos((string)$userTypeColumn['Type'], 'varchar') !== 0
+                || (string)($userTypeColumn['Default'] ?? '') !== '2'
+            )
+        ) {
+            $GLOBALS['pdo']->exec(
+                "ALTER TABLE users MODIFY user_type VARCHAR(10) NOT NULL DEFAULT '2'"
+            );
+        }
+
+        if (!in_array('sports_type', $columnNames, true)) {
+            $GLOBALS['pdo']->exec(
+                "ALTER TABLE users ADD sports_type VARCHAR(100) DEFAULT NULL AFTER user_type"
+            );
+        } else {
+            $sportsTypeColumn = null;
+            foreach ($columns as $column) {
+                if ($column['Field'] === 'sports_type') {
+                    $sportsTypeColumn = $column;
+                    break;
+                }
+            }
+
+            if ($sportsTypeColumn !== null && strtoupper((string)$sportsTypeColumn['Null']) !== 'YES') {
+                $sportsTypeType = (string)$sportsTypeColumn['Type'];
+                if (
+                    !preg_match('/\A(?:tinyint|smallint|mediumint|int|bigint)(?:\(\d+\))?(?: unsigned)?\z/i', $sportsTypeType)
+                    && !preg_match('/\Avarchar\(\d+\)\z/i', $sportsTypeType)
+                ) {
+                    throw new RuntimeException('Unsupported users.sports_type column type.');
+                }
+
+                $GLOBALS['pdo']->exec(
+                    "ALTER TABLE users MODIFY sports_type {$sportsTypeType} NULL DEFAULT NULL"
+                );
+            }
+        }
+
+        if (!in_array('status', $columnNames, true)) {
+            $GLOBALS['pdo']->exec(
+                "ALTER TABLE users ADD status ENUM('active','inactive') NOT NULL DEFAULT 'active'"
+            );
+        }
+
+        $GLOBALS['pdo']->exec("
+            UPDATE users
+            SET user_type = CASE user_type
+                WHEN 'admin' THEN '1'
+                WHEN 'user' THEN '2'
+                ELSE user_type
+            END
+            WHERE user_type IN ('admin', 'user')
+        ");
+
         $seed = [
-            ['admin', password_hash('admin123', PASSWORD_DEFAULT), 'admin', 'Administrator'],
-            ['user', password_hash('user123', PASSWORD_DEFAULT), 'user', 'Standard User']
+            ['admin', password_hash('admin123', PASSWORD_DEFAULT), '1', 'Administrator'],
+            ['user', password_hash('user123', PASSWORD_DEFAULT), '2', 'Standard User']
         ];
 
         foreach ($seed as $row) {
@@ -186,10 +254,16 @@ function currentUser() {
     if (
         !is_array($user)
         || !isset($user['id'], $user['username'], $user['user_type'])
-        || !in_array($user['user_type'], ['admin', 'user'], true)
     ) {
         return null;
     }
+
+    if ($user['user_type'] === 'admin') {
+        $user['user_type'] = '1';
+    } elseif ($user['user_type'] === 'user') {
+        $user['user_type'] = '2';
+    }
+    $_SESSION['user'] = $user;
 
     return $user;
 }
@@ -199,7 +273,35 @@ function isLoggedIn() {
 }
 
 function isAdmin() {
-    return isLoggedIn() && currentUser()['user_type'] === 'admin';
+    return isLoggedIn() && currentUser()['user_type'] === '1';
+}
+
+function isUserManager() {
+    return isLoggedIn() && in_array((string)currentUser()['user_type'], ['1', '2'], true);
+}
+
+function requireUserManagementAccess($redirect = 'login.php') {
+    requireLogin($redirect);
+
+    if (!isUserManager()) {
+        setAppToast('User management access is required for that section.', 'error');
+        header('Location: ' . (str_contains($redirect, '/') ? '../index.php' : 'index.php'));
+        exit;
+    }
+}
+
+function canManageUserAccount($targetUser) {
+    $current = currentUser();
+    if ($current === null || !is_array($targetUser)) {
+        return false;
+    }
+
+    if ((string)$current['user_type'] === '1') {
+        return true;
+    }
+
+    return (string)$current['user_type'] === '2'
+        && (string)($targetUser['user_type'] ?? '') === '3';
 }
 
 function loginUser($username, $password) {
@@ -211,11 +313,11 @@ function loginUser($username, $password) {
 
     ensureDefaultUsersTable();
     $pdo = $GLOBALS['pdo'];
-    $stmt = $pdo->prepare("SELECT id, username, password, user_type, full_name FROM users WHERE username = ? LIMIT 1");
+    $stmt = $pdo->prepare("SELECT id, username, password, user_type, sports_type, full_name, status FROM users WHERE username = ? LIMIT 1");
     $stmt->execute([$username]);
     $user = $stmt->fetch();
 
-    if (!$user) {
+    if (!$user || ($user['status'] ?? 'active') !== 'active') {
         return false;
     }
 
@@ -240,18 +342,37 @@ function loginUser($username, $password) {
         'id' => (int)$user['id'],
         'username' => (string)$user['username'],
         'name' => (string)($user['full_name'] ?? ucfirst($user['user_type'] ?? 'user')),
-        'user_type' => (string)($user['user_type'] ?? 'user')
+        'user_type' => (string)($user['user_type'] ?? 'user'),
+        'sports_type' => (string)($user['sports_type'] ?? '')
     ];
 
     return true;
 }
 
-function registerUser($username, $password, $userType, $name = '') {
+function registerUser($username, $password, $userType, $name = '', $sportsType = null) {
     $username = strtolower(trim((string)$username));
     $password = trim((string)$password);
-    $userType = in_array($userType, ['admin', 'user'], true) ? $userType : 'user';
+    $userType = (string)$userType;
+    $name = trim((string)$name);
 
-    if ($username === '' || $password === '') {
+    if (
+        $username === ''
+        || strlen($username) > 100
+        || preg_match('/\s/', $username)
+        || strlen($password) < 8
+        || !ctype_digit($userType)
+        || (int)$userType < 1
+    ) {
+        return false;
+    }
+
+    $userType = (string)(int)$userType;
+
+    if ($userType === '3' && (
+        !is_scalar($sportsType)
+        || !ctype_digit(trim((string)$sportsType))
+        || (int)$sportsType < 1
+    )) {
         return false;
     }
 
@@ -260,6 +381,24 @@ function registerUser($username, $password, $userType, $name = '') {
         try {
             if (!ensureDefaultUsersTable()) {
                 throw new RuntimeException('Unable to prepare the user accounts table.');
+            }
+            $userTypeCheck = $pdo->prepare("
+                SELECT user_type
+                FROM def_usertype
+                WHERE id = ? AND is_active = 'Y'
+                LIMIT 1
+            ");
+            $userTypeCheck->execute([(int)$userType]);
+            $userTypeName = $userTypeCheck->fetchColumn();
+            if ($userTypeName === false) {
+                return false;
+            }
+            if ($userType === '3') {
+                $sportCheck = $pdo->prepare("SELECT COUNT(*) FROM tbl_sports WHERE id = ? AND status = 1");
+                $sportCheck->execute([(int)$sportsType]);
+                if (!(int)$sportCheck->fetchColumn()) {
+                    return false;
+                }
             }
             ensureUserActionLogsTable($pdo);
             $stmt = $pdo->prepare(
@@ -270,16 +409,25 @@ function registerUser($username, $password, $userType, $name = '') {
                 return false;
             }
 
-            $fullName = $name !== '' ? $name : ucfirst($userType);
+            $fullName = $name !== ''
+                ? $name
+                : ucwords(str_replace('_', ' ', (string)$userTypeName));
             $pdo->beginTransaction();
             $insert = $pdo->prepare(
-                "INSERT INTO users (username, password, user_type, full_name) VALUES (?, ?, ?, ?)"
+                "INSERT INTO users (username, password, user_type, sports_type, full_name, status) VALUES (?, ?, ?, ?, ?, 'active')"
             );
-            $insert->execute([$username, password_hash($password, PASSWORD_DEFAULT), $userType, $fullName]);
+            $insert->execute([
+                $username,
+                password_hash($password, PASSWORD_DEFAULT),
+                $userType,
+                $userType === '3' ? (int)$sportsType : null,
+                $fullName
+            ]);
             $userId = (int)$pdo->lastInsertId();
             logUserAction('create', 'user', $userId, null, [
                 'username' => $username,
                 'user_type' => $userType,
+                'sports_type' => $userType === '3' ? (int)$sportsType : null,
                 'full_name' => $fullName
             ]);
             $pdo->commit();
@@ -316,6 +464,68 @@ function requireAdmin($redirect = 'login.php') {
         header('Location: ' . (str_contains($redirect, '/') ? '../index.php' : 'index.php'));
         exit;
     }
+}
+
+function canAccessSport($sport) {
+    $user = currentUser();
+    if ($user === null) {
+        return false;
+    }
+
+    $userType = (string)$user['user_type'];
+    if (in_array($userType, ['1', '2'], true)) {
+        return true;
+    }
+
+    if ($userType !== '3') {
+        return false;
+    }
+
+    $sportsType = $user['sports_type'] ?? null;
+    if (!is_scalar($sportsType) || trim((string)$sportsType) === '') {
+        return false;
+    }
+
+    $sportsType = trim((string)$sportsType);
+    return $sportsType === (string)($sport['id'] ?? '')
+        || $sportsType === (string)($sport['slug'] ?? '')
+        || $sportsType === (string)($sport['name'] ?? '');
+}
+
+function canManagePerson(PDO $pdo, $personId) {
+    $user = currentUser();
+    if ($user === null) {
+        return false;
+    }
+
+    $userType = (string)$user['user_type'];
+    if (in_array($userType, ['1', '2'], true)) {
+        return true;
+    }
+
+    if ($userType !== '3') {
+        return false;
+    }
+
+    $sportsType = $user['sports_type'] ?? null;
+    if (!is_scalar($sportsType) || !ctype_digit(trim((string)$sportsType))) {
+        return false;
+    }
+
+    $sportId = (int)$sportsType;
+    $personId = (int)$personId;
+    if ($sportId < 1 || $personId < 1) {
+        return false;
+    }
+
+    $stmt = $pdo->prepare("
+        SELECT 1
+        FROM person_sports
+        WHERE person_id = ? AND sport_id = ?
+        LIMIT 1
+    ");
+    $stmt->execute([$personId, $sportId]);
+    return (bool)$stmt->fetchColumn();
 }
 
 function getSports($pdo) {

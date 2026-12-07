@@ -75,9 +75,22 @@ try {
     if (!$personStmt->fetchColumn()) {
         profileJsonResponse(404, ['success' => false, 'message' => 'Profile not found.']);
     }
+    if (!canManagePerson($pdo, $personId)) {
+        profileJsonResponse(403, ['success' => false, 'message' => 'Access denied.']);
+    }
+
+    $userType = (string)$user['user_type'];
+    $assignedSportId = null;
+    if ($userType === '3') {
+        $sportsType = $user['sports_type'] ?? '';
+        if (!is_scalar($sportsType) || !ctype_digit(trim((string)$sportsType))) {
+            profileJsonResponse(403, ['success' => false, 'message' => 'Access denied.']);
+        }
+        $assignedSportId = (int)$sportsType;
+    }
 
     if ($method === 'GET') {
-        $careerStmt = $pdo->prepare("
+        $careerSql = "
             SELECT ps.id, ps.sport_id, ps.category_id, s.name AS sport_name, c.name AS category_name,
                    ps.position, ps.designation, ps.qualification, ps.jersey_number, ps.club_join_date,
                    COALESCE(dt.team_name, t.name) AS team_name,
@@ -91,40 +104,63 @@ try {
             LEFT JOIN def_organizations o ON o.id = ps.organization_id
             LEFT JOIN def_organizations do ON do.id = dt.organization_id
             WHERE ps.person_id = ?
+        ";
+        $careerParams = [$personId];
+        if ($assignedSportId !== null) {
+            $careerSql .= " AND ps.sport_id = ?";
+            $careerParams[] = $assignedSportId;
+        }
+        $careerSql .= "
             ORDER BY ps.id
-        ");
-        $careerStmt->execute([$personId]);
+        ";
+        $careerStmt = $pdo->prepare($careerSql);
+        $careerStmt->execute($careerParams);
 
-        $achievementStmt = $pdo->prepare("
+        $achievementSql = "
             SELECT a.id, a.sport_id, s.name AS sport_name, a.achievement_type, a.title,
                    a.description, a.rank_or_position, a.event_name, a.category_or_division,
                    a.achieved_date
             FROM player_achievements a
             LEFT JOIN tbl_sports s ON s.id = a.sport_id
             WHERE a.player_id = ?
+        ";
+        $achievementParams = [$personId];
+        if ($assignedSportId !== null) {
+            $achievementSql .= " AND a.sport_id = ?";
+            $achievementParams[] = $assignedSportId;
+        }
+        $achievementSql .= "
             ORDER BY a.achieved_date DESC, a.id DESC
-        ");
-        $achievementStmt->execute([$personId]);
+        ";
+        $achievementStmt = $pdo->prepare($achievementSql);
+        $achievementStmt->execute($achievementParams);
 
-        $medicalStmt = $pdo->prepare("
-            SELECT id, player_status, health_status, injury_type, injured_date,
-                   injured_body_part, expected_return_date, recovered_date,
-                   attachment_url, doctor_notes
-            FROM player_medical_records
-            WHERE player_id = ?
-            ORDER BY injured_date DESC, id DESC
-        ");
-        $medicalStmt->execute([$personId]);
+        $medical = [];
+        if ($assignedSportId === null) {
+            $medicalStmt = $pdo->prepare("
+                SELECT id, player_status, health_status, injury_type, injured_date,
+                       injured_body_part, expected_return_date, recovered_date,
+                       attachment_url, doctor_notes
+                FROM player_medical_records
+                WHERE player_id = ?
+                ORDER BY injured_date DESC, id DESC
+            ");
+            $medicalStmt->execute([$personId]);
+            $medical = $medicalStmt->fetchAll();
+        }
 
-        $sports = $pdo->query("SELECT id, name FROM tbl_sports WHERE status = 1 ORDER BY name")->fetchAll();
-        $categories = $pdo->query("
+        if ($assignedSportId === null) {
+            $sports = $pdo->query("
+                SELECT id, name FROM tbl_sports WHERE status = 1 ORDER BY name
+            ")->fetchAll();
+            $categories = $pdo->query("
             SELECT sc.sport_id, c.id, c.name
             FROM sport_categories sc
             INNER JOIN tbl_categories c ON c.id = sc.category_id
             WHERE c.entity_type = 'person'
             ORDER BY c.name
-        ")->fetchAll();
-        $teams = $pdo->query("
+            ")->fetchAll();
+            $teams = $pdo->query("
             SELECT CONCAT('team:', id) AS value, name
             FROM teams
             UNION ALL
@@ -132,7 +168,35 @@ try {
             FROM def_teams
             WHERE is_active = 'Y'
             ORDER BY name
-        ")->fetchAll();
+            ")->fetchAll();
+        } else {
+            $sportsStmt = $pdo->prepare("
+                SELECT id, name FROM tbl_sports WHERE id = ? AND status = 1
+            ");
+            $sportsStmt->execute([$assignedSportId]);
+            $sports = $sportsStmt->fetchAll();
+            $categoriesStmt = $pdo->prepare("
+                SELECT sc.sport_id, c.id, c.name
+                FROM sport_categories sc
+                INNER JOIN tbl_categories c ON c.id = sc.category_id
+                WHERE c.entity_type = 'person' AND sc.sport_id = ?
+                ORDER BY c.name
+            ");
+            $categoriesStmt->execute([$assignedSportId]);
+            $categories = $categoriesStmt->fetchAll();
+            $teamsStmt = $pdo->prepare("
+                SELECT CONCAT('team:', id) AS value, name
+                FROM teams
+                WHERE sport_id = ?
+                UNION ALL
+                SELECT CONCAT('directory:', id) AS value, team_name AS name
+                FROM def_teams
+                WHERE is_active = 'Y' AND sports_id = ?
+                ORDER BY name
+            ");
+            $teamsStmt->execute([$assignedSportId, $assignedSportId]);
+            $teams = $teamsStmt->fetchAll();
+        }
         $organizations = $pdo->query("SELECT id, name FROM def_organizations ORDER BY name")->fetchAll();
 
         profileJsonResponse(200, [
@@ -140,7 +204,7 @@ try {
             'data' => [
                 'career' => $careerStmt->fetchAll(),
                 'achievements' => $achievementStmt->fetchAll(),
-                'medical' => $medicalStmt->fetchAll(),
+                'medical' => $medical,
                 'options' => [
                     'sports' => $sports,
                     'categories' => $categories,
@@ -156,8 +220,8 @@ try {
         profileJsonResponse(405, ['success' => false, 'message' => 'Method not allowed.']);
     }
 
-    if (!isAdmin()) {
-        profileJsonResponse(403, ['success' => false, 'message' => 'Administrator access is required.']);
+    if (!isUserManager()) {
+        profileJsonResponse(403, ['success' => false, 'message' => 'User management access is required.']);
     }
 
     $csrfToken = $_SESSION['profile_data_csrf_token'] ?? '';

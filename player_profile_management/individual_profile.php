@@ -29,15 +29,36 @@ if (!$person) {
     http_response_code(404);
     exit('Profile not found.');
 }
+if (!canManagePerson($pdo, $id)) {
+    http_response_code(403);
+    exit('Access denied.');
+}
 
-$statisticsStmt = $pdo->prepare("
+$currentProfileUser = currentUser() ?? [];
+$isSportsUser = (string)($currentProfileUser['user_type'] ?? '') === '3';
+$assignedProfileSportId = null;
+if ($isSportsUser) {
+    $assignedSportInput = $currentProfileUser['sports_type'] ?? '';
+    if (!is_scalar($assignedSportInput) || !ctype_digit(trim((string)$assignedSportInput))) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
+    $assignedProfileSportId = (int)$assignedSportInput;
+}
+
+$statisticsSql = "
     SELECT statistics
     FROM person_sports
     WHERE person_id = ? AND is_active = 'Y'
-    ORDER BY id DESC
-    LIMIT 1
-");
-$statisticsStmt->execute([$id]);
+";
+$statisticsParams = [$id];
+if ($assignedProfileSportId !== null) {
+    $statisticsSql .= " AND sport_id = ?";
+    $statisticsParams[] = $assignedProfileSportId;
+}
+$statisticsSql .= " ORDER BY id DESC LIMIT 1";
+$statisticsStmt = $pdo->prepare($statisticsSql);
+$statisticsStmt->execute($statisticsParams);
 $statistics = json_decode($statisticsStmt->fetchColumn() ?: '{}', true) ?: [];
 
 $profileEditFields = [
@@ -49,7 +70,7 @@ $profileEditValues = $person;
 $profileEditError = '';
 $profileEditModalOpen = false;
 $profileEditCsrfToken = '';
-if (isAdmin()) {
+if (isUserManager()) {
     $profileEditCsrfToken = $_SESSION['profile_edit_csrf_token'] ?? bin2hex(random_bytes(32));
     $_SESSION['profile_edit_csrf_token'] = $profileEditCsrfToken;
 }
@@ -71,7 +92,7 @@ $nationalityOptions = $pdo->query("
 ")->fetchAll(PDO::FETCH_ASSOC);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    requireAdmin('login.php');
+    requireUserManagementAccess('login.php');
     $profileEditModalOpen = true;
 
     foreach ($profileEditFields as $field) {
@@ -240,7 +261,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $profileDataCsrfToken = '';
-if (isAdmin()) {
+if (isUserManager()) {
     $profileDataCsrfToken = $_SESSION['profile_data_csrf_token'] ?? bin2hex(random_bytes(32));
     $_SESSION['profile_data_csrf_token'] = $profileDataCsrfToken;
 }
@@ -300,7 +321,7 @@ require_once 'includes/header.php';
                     </span>
                 </div>
                 <div class="profile-header-actions">
-                    <?php if (isAdmin()): ?>
+                    <?php if (isUserManager()): ?>
                         <button type="button" class="btn btn-sm btn-warning profile-edit-trigger"
                                 data-bs-toggle="modal" data-bs-target="#editProfileModal"
                                 aria-controls="editProfileModal">
@@ -383,7 +404,7 @@ require_once 'includes/header.php';
                                 <th>Club Joining Date</th>
                                 <th>Status</th>
                                 
-                                <?php if (isAdmin()): ?><th>Action</th><?php endif; ?>
+                                <?php if (isUserManager()): ?><th>Action</th><?php endif; ?>
                             </tr>
                         </thead>
                         <tbody></tbody>
@@ -428,7 +449,7 @@ require_once 'includes/header.php';
                                 <th>Event Name</th>
                                 <th>Event Category</th>
                                 <th>Achievement Date</th>
-                                <?php if (isAdmin()): ?><th>Action</th><?php endif; ?>
+                                <?php if (isUserManager()): ?><th>Action</th><?php endif; ?>
                             </tr>
                         </thead>
                         <tbody></tbody>
@@ -438,6 +459,7 @@ require_once 'includes/header.php';
         </div>
     </div>
 
+    <?php if (!$isSportsUser): ?>
     <div class="col-12">
         <div class="card border-0 shadow-sm rounded-4">
             <div class="card-body p-4">
@@ -455,7 +477,7 @@ require_once 'includes/header.php';
                                 <th>Recovered Date</th>
                                 <th>Attachments</th>
                                 <th>Doctor Notes - Remarks</th>
-                                <?php if (isAdmin()): ?><th>Action</th><?php endif; ?>
+                                <?php if (isUserManager()): ?><th>Action</th><?php endif; ?>
                             </tr>
                         </thead>
                         <tbody></tbody>
@@ -464,9 +486,10 @@ require_once 'includes/header.php';
             </div>
         </div>
     </div>
+    <?php endif; ?>
 </div>
 
-<?php if (isAdmin()): ?>
+<?php if (isUserManager()): ?>
     <div class="modal fade" id="editProfileModal" tabindex="-1" aria-labelledby="editProfileModalLabel"
          aria-hidden="true" data-open-on-load="<?= $profileEditModalOpen ? 'true' : 'false' ?>">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
@@ -610,5 +633,5 @@ require_once 'includes/header.php';
 <div id="profileData" data-person-id="<?= (int)$person['id'] ?>"
      data-endpoint="ajax/profile-data.php"
      data-csrf-token="<?= e($profileDataCsrfToken) ?>"
-     data-admin="<?= isAdmin() ? '1' : '0' ?>"></div>
+     data-admin="<?= isUserManager() ? '1' : '0' ?>"></div>
 <?php require_once 'includes/footer.php'; ?>

@@ -107,12 +107,15 @@ function navActive($target) {
                             <p>Dashboard</p>
                         </a>
                     </li>
+                  
                     <li class="nav-item">
                         <a href="<?= $basePath ?>sports.php" class="nav-link<?= navActive('sports') ? navActive('sports') : navActive('sport') ?>">
                             <i class="nav-icon bi bi-trophy"></i>
                             <p>Sports Directory</p>
                         </a>
                     </li>
+                   
+                   
                     <li class="nav-item">
                         <a href="<?= $basePath ?>players.php" class="nav-link<?= navActive('players') ?>">
                             <i class="nav-icon bi bi-search"></i>
@@ -131,7 +134,7 @@ function navActive($target) {
                             <p>Team-Club Directory</p>
                         </a>
                     </li>
-                    <?php if (isAdmin()): ?>
+                    <?php if (isUserManager()): ?>
                         <li class="nav-item">
                             <a href="<?= $basePath ?>admin/index.php" class="nav-link<?= navActive('admin') ?>">
                                 <i class="nav-icon bi bi-gear"></i>

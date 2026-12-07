@@ -6,6 +6,28 @@ requireLogin();
 
 ensureDefTeamsSchema($pdo);
 
+$currentUser = currentUser() ?? [];
+$userType = (string)($currentUser['user_type'] ?? '');
+if (!in_array($userType, ['1', '2', '3'], true)) {
+    http_response_code(403);
+    exit('Access denied.');
+}
+$assignedSportId = null;
+if ($userType === '3') {
+    $sportsType = $currentUser['sports_type'] ?? '';
+    if (!is_scalar($sportsType) || !ctype_digit(trim((string)$sportsType))) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
+    $assignedSportId = (int)$sportsType;
+    $sportCheck = $pdo->prepare("SELECT COUNT(*) FROM tbl_sports WHERE id = ? AND status = 1");
+    $sportCheck->execute([$assignedSportId]);
+    if ($assignedSportId < 1 || !(int)$sportCheck->fetchColumn()) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
+}
+
 $pageTitle = 'Sport Profiles';
 $navActive = 'profile_lists';
 $queryInput = $_GET['q'] ?? '';
@@ -14,15 +36,20 @@ $pageInput = filter_input(INPUT_GET, 'page', FILTER_VALIDATE_INT);
 $page = $pageInput && $pageInput > 0 ? (int)$pageInput : 1;
 $perPage = 15;
 
-$where = '';
+$whereParts = [];
 $params = [];
-if ($query !== '') {
-    $where = 'WHERE p.full_name LIKE ? OR s.name LIKE ? OR c.name LIKE ?
-              OR ps.position LIKE ? OR ps.designation LIKE ?
-              OR t.name LIKE ? OR dt.team_name LIKE ?';
-    $term = '%' . $query . '%';
-    $params = array_fill(0, 7, $term);
+if ($assignedSportId !== null) {
+    $whereParts[] = 'ps.sport_id = ?';
+    $params[] = $assignedSportId;
 }
+if ($query !== '') {
+    $whereParts[] = '(p.full_name LIKE ? OR s.name LIKE ? OR c.name LIKE ?
+                      OR ps.position LIKE ? OR ps.designation LIKE ?
+                      OR t.name LIKE ? OR dt.team_name LIKE ?)';
+    $term = '%' . $query . '%';
+    $params = array_merge($params, array_fill(0, 7, $term));
+}
+$where = $whereParts ? 'WHERE ' . implode(' AND ', $whereParts) : '';
 
 $countStmt = $pdo->prepare("
     SELECT COUNT(*)

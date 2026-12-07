@@ -13,6 +13,11 @@ if (!$sport) {
     exit('Sport not found.');
 }
 
+if (!canAccessSport($sport)) {
+    http_response_code(403);
+    exit('Access denied.');
+}
+
 $category = getCategory(
     $pdo,
     $sport['id'],
@@ -25,8 +30,12 @@ if (!$category) {
 }
 
 $pageTitle = $category['name'] . ' - ' . $sport['name'];
+$currentUser = currentUser() ?? [];
+$userType = (string)($currentUser['user_type'] ?? '');
+$canManagePlayers = $category['entity_type'] === 'person'
+    && in_array($userType, ['1', '2', '3'], true);
 $personDeleteCsrfToken = '';
-if (isAdmin()) {
+if ($canManagePlayers) {
     $personDeleteCsrfToken = $_SESSION['person_delete_csrf_token'] ?? bin2hex(random_bytes(32));
     $_SESSION['person_delete_csrf_token'] = $personDeleteCsrfToken;
 }
@@ -113,7 +122,7 @@ require_once 'includes/header.php';
         </p>
     </div>
 
-    <?php if (isAdmin()): ?>
+    <?php if ($canManagePlayers): ?>
         <a href="admin/add-person.php?sport=<?= e($sport['slug']) ?>&category=<?= e($category['slug']) ?>"
             class="btn btn-primary">
             <i class="bi bi-plus-lg me-1"></i> Add Record
@@ -234,7 +243,7 @@ require_once 'includes/header.php';
                                                 </a>
                                             </li>
 
-                                            <?php if (isAdmin()): ?>
+                                            <?php if ($canManagePlayers): ?>
                                                 <li>
                                                     <a class="dropdown-item" href="admin/edit-person.php?id=<?= $record['id'] ?>">
                                                         <i class="bi bi-pencil me-2"></i> Edit

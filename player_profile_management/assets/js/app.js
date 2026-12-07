@@ -4,6 +4,9 @@ document.addEventListener("DOMContentLoaded", function () {
     if (window.jQuery && window.jQuery.fn.select2) {
         window.jQuery("select").each(function () {
             const select = this;
+            if (select.dataset.nativeSelect === "true") {
+                return;
+            }
             const $select = window.jQuery(select);
             const placeholderOption = Array.from(select.options).find(function (option) {
                 return option.value === "";
@@ -17,6 +20,49 @@ document.addEventListener("DOMContentLoaded", function () {
                 dropdownParent: modal ? window.jQuery(modal) : window.jQuery(document.body)
             });
         });
+    }
+
+    const addUserTypeSelect = document.getElementById("addUserType");
+    const addUserSportSelect = document.getElementById("addUserSport");
+    const addUserSportReadonly = document.getElementById("addUserSportReadonly");
+    const addUserSportLabel = document.getElementById("addUserSportLabel");
+    const addUserSportReadonlyLabel = document.getElementById("addUserSportReadonlyLabel");
+    if (addUserSportSelect && addUserSportReadonly) {
+        function updateAddUserSportField() {
+            const isSportsUser = !addUserTypeSelect || addUserTypeSelect.value === "3";
+            addUserSportSelect.hidden = !isSportsUser;
+            addUserSportReadonly.hidden = isSportsUser;
+            if (addUserSportLabel) {
+                addUserSportLabel.hidden = !isSportsUser;
+            }
+            if (addUserSportReadonlyLabel) {
+                addUserSportReadonlyLabel.hidden = isSportsUser;
+            }
+            addUserSportSelect.required = isSportsUser;
+
+            if (!isSportsUser) {
+                addUserSportSelect.value = "";
+                addUserSportSelect.removeAttribute("name");
+            } else {
+                addUserSportSelect.name = "sports_type";
+            }
+
+            if (window.jQuery) {
+                const $sportSelect = window.jQuery(addUserSportSelect);
+                $sportSelect.prop("required", isSportsUser);
+                if ($sportSelect.hasClass("select2-hidden-accessible")) {
+                    $sportSelect.trigger("change.select2");
+                }
+            }
+        }
+
+        if (addUserTypeSelect) {
+            addUserTypeSelect.addEventListener("change", updateAddUserSportField);
+        }
+        if (window.jQuery && addUserTypeSelect) {
+            window.jQuery(addUserTypeSelect).on("change select2:select", updateAddUserSportField);
+        }
+        updateAddUserSportField();
     }
 
     const teamOrganization = document.getElementById("teamOrganization");

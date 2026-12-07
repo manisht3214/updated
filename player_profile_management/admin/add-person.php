@@ -2,20 +2,65 @@
 require_once '../config/database.php';
 require_once '../includes/functions.php';
 
-requireAdmin('../login.php');
+requireLogin('../login.php');
 ensureDefTeamsSchema($pdo);
+
+$currentUser = currentUser() ?? [];
+$userType = (string)($currentUser['user_type'] ?? '');
+if (!in_array($userType, ['1', '2', '3'], true)) {
+    http_response_code(403);
+    exit('Access denied.');
+}
+$assignedSportId = null;
+if ($userType === '3') {
+    $sportsType = $currentUser['sports_type'] ?? null;
+    $sportsType = is_scalar($sportsType) ? trim((string)$sportsType) : '';
+    if ($sportsType === '' || !ctype_digit($sportsType) || (int)$sportsType < 1) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
+    $assignedSportId = (int)$sportsType;
+}
 
 $pageTitle = "Add Person";
 $error = '';
+$csrfToken = $_SESSION['add_person_csrf_token'] ?? bin2hex(random_bytes(32));
+$_SESSION['add_person_csrf_token'] = $csrfToken;
 $personalNumber = '';
 $rankCode = null;
 $offcode = null;
 
-$sports = getSports($pdo);
-$categories = $pdo->query("
-    SELECT * FROM tbl_categories WHERE entity_type = 'person'
-    ORDER BY name
-")->fetchAll();
+if ($assignedSportId === null) {
+    $sports = getSports($pdo);
+} else {
+    $sportsStmt = $pdo->prepare("
+        SELECT id, name, slug
+        FROM tbl_sports
+        WHERE id = ? AND status = 1
+    ");
+    $sportsStmt->execute([$assignedSportId]);
+    $sports = $sportsStmt->fetchAll();
+    if (!$sports) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
+}
+if ($assignedSportId === null) {
+    $categories = $pdo->query("
+        SELECT * FROM tbl_categories WHERE entity_type = 'person'
+        ORDER BY name
+    ")->fetchAll();
+} else {
+    $categoriesStmt = $pdo->prepare("
+        SELECT c.*
+        FROM tbl_categories c
+        INNER JOIN sport_categories sc ON sc.category_id = c.id
+        WHERE c.entity_type = 'person' AND sc.sport_id = ?
+        ORDER BY c.name
+    ");
+    $categoriesStmt->execute([$assignedSportId]);
+    $categories = $categoriesStmt->fetchAll();
+}
 $rankOptions = $pdo->query("
     SELECT rank_code, RANKNAME
     FROM def_rank
@@ -26,24 +71,42 @@ $departmentOptions = $pdo->query("
     FROM def_department
     ORDER BY OFFICE_UNICODE, OFFCODE
 ")->fetchAll();
-$teamOptions = $pdo->query("
-    SELECT dt.id, dt.team_name, dt.abbreviation, do.name AS organization_name
-    FROM def_teams dt
-    LEFT JOIN def_organizations do ON do.id = dt.organization_id
-    WHERE dt.is_active = 'Y'
-    ORDER BY dt.team_name
-")->fetchAll();
+if ($assignedSportId === null) {
+    $teamOptions = $pdo->query("
+        SELECT dt.id, dt.team_name, dt.abbreviation, do.name AS organization_name
+        FROM def_teams dt
+        LEFT JOIN def_organizations do ON do.id = dt.organization_id
+        WHERE dt.is_active = 'Y'
+        ORDER BY dt.team_name
+    ")->fetchAll();
+} else {
+    $teamOptionsStmt = $pdo->prepare("
+        SELECT dt.id, dt.team_name, dt.abbreviation, do.name AS organization_name
+        FROM def_teams dt
+        LEFT JOIN def_organizations do ON do.id = dt.organization_id
+        WHERE dt.is_active = 'Y' AND dt.sports_id = ?
+        ORDER BY dt.team_name
+    ");
+    $teamOptionsStmt->execute([$assignedSportId]);
+    $teamOptions = $teamOptionsStmt->fetchAll();
+}
 $sportSlugInput = $_GET['sport'] ?? '';
 $categorySlugInput = $_GET['category'] ?? '';
 $sportSlug = is_string($sportSlugInput) ? $sportSlugInput : '';
 $categorySlug = is_string($categorySlugInput) ? $categorySlugInput : '';
-$selectedSportId = 0;
-$selectedCategoryId = 0;
+$selectedSportId = $assignedSportId ?? 0;
+$selectedCategoryId = $assignedSportId !== null && $categories
+    ? (int)$categories[0]['id']
+    : 0;
 $teamId = null;
 
 if ($sportSlug !== '') {
     $selectedSport = getSport($pdo, $sportSlug);
     if ($selectedSport) {
+        if (!canAccessSport($selectedSport)) {
+            http_response_code(403);
+            exit('Access denied.');
+        }
         $selectedSportId = (int)$selectedSport['id'];
         $categoryStmt = $pdo->prepare("
             SELECT c.id
@@ -60,6 +123,14 @@ if ($sportSlug !== '') {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (
+        !isset($_POST['csrf_token'])
+        || !is_string($_POST['csrf_token'])
+        || !hash_equals($csrfToken, $_POST['csrf_token'])
+    ) {
+        http_response_code(403);
+        exit('The request could not be verified.');
+    }
 
     $name = trim($_POST['full_name'] ?? '');
     $sportId = (int)($_POST['sport_id'] ?? 0);
@@ -137,7 +208,12 @@ if (isset($_FILES['photo']) &&
         $error = 'Choose a valid team or club.';
     } elseif (($rankCodeInput !== '' && $rankCode === null) || ($offcodeInput !== '' && $offcode === null)) {
         $error = 'Choose a valid rank and department.';
-    } elseif (!$name || !$sportId || !$categoryId) {
+    } elseif (
+        !$name
+        || !$sportId
+        || !$categoryId
+        || ($assignedSportId !== null && $sportId !== $assignedSportId)
+    ) {
         $error = "Please complete all required fields.";
     } else {
 
@@ -169,8 +245,12 @@ if (isset($_FILES['photo']) &&
                 }
             }
             if ($error === '' && $teamId !== null) {
-                $teamCheck = $pdo->prepare("SELECT COUNT(*) FROM def_teams WHERE id = ? AND is_active = 'Y'");
-                $teamCheck->execute([$teamId]);
+                $teamCheck = $pdo->prepare("
+                    SELECT COUNT(*)
+                    FROM def_teams
+                    WHERE id = ? AND is_active = 'Y' AND sports_id = ?
+                ");
+                $teamCheck->execute([$teamId, $sportId]);
                 if (!(int)$teamCheck->fetchColumn()) {
                     $error = 'Choose an active team or club.';
                 }
@@ -256,6 +336,7 @@ require_once '../includes/header.php';
         <?php endif; ?>
 
         <form method="POST" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
 
             <div class="row g-3 add-person-form-grid add-person-page-grid">
 

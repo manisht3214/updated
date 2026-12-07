@@ -2,7 +2,7 @@
 require_once '../config/database.php';
 require_once '../includes/functions.php';
 
-requireAdmin('../login.php');
+requireLogin('../login.php');
 
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 
@@ -18,6 +18,11 @@ $person = $stmt->fetch();
 if (!$person) {
     http_response_code(404);
     exit('Person not found.');
+}
+
+if (!canManagePerson($pdo, $id)) {
+    http_response_code(403);
+    exit('Access denied.');
 }
 
 $pageTitle = 'Edit Person';

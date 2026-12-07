@@ -4,6 +4,21 @@ require_once 'includes/functions.php';
 
 requireLogin();
 
+$currentUser = currentUser() ?? [];
+$userType = (string)($currentUser['user_type'] ?? '');
+$sportsType = $currentUser['sports_type'] ?? null;
+$sportsType = is_scalar($sportsType) ? trim((string)$sportsType) : '';
+
+if (!in_array($userType, ['1', '2', '3'], true)) {
+    http_response_code(403);
+    exit('Access denied.');
+}
+
+if ($userType === '3' && $sportsType === '') {
+    http_response_code(403);
+    exit('Access denied.');
+}
+
 $pageTitle = 'Sports Directory';
 $navActive = 'sports';
 $sportCsrfToken = $_SESSION['sports_csrf_token'] ?? bin2hex(random_bytes(32));
@@ -25,7 +40,11 @@ $addSportValues = [
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_sport'])) {
-    requireAdmin('login.php');
+    requireLogin('login.php');
+    if (!isUserManager()) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
 
     $addSportModalOpen = true;
     foreach (['name', 'description'] as $field) {
@@ -84,7 +103,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_sport'])) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_sport'])) {
-    requireAdmin('login.php');
+    requireLogin('login.php');
+    if (!isUserManager()) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
 
     $editSportIdInput = $_POST['id'] ?? '';
     $editSportValues['id'] = is_string($editSportIdInput) && ctype_digit($editSportIdInput)
@@ -170,7 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_sport'])) {
     }
 }
 
-$sports = $pdo->query("
+$sportsQuery = "
     SELECT
         s.*,
         (
@@ -179,9 +202,19 @@ $sports = $pdo->query("
             WHERE ps.sport_id = s.id
         ) AS people_count
     FROM tbl_sports s
-    " . (isAdmin() ? '' : 'WHERE s.status = 1') . "
-    ORDER BY s.name
-")->fetchAll();
+";
+
+if ($userType === '3') {
+    $sportsQuery .= "
+        WHERE s.status = 1
+          AND (CAST(s.id AS CHAR) = ? OR s.slug = ? OR s.name = ?)
+    ";
+    $sportsStatement = $pdo->prepare($sportsQuery . " ORDER BY s.name");
+    $sportsStatement->execute([$sportsType, $sportsType, $sportsType]);
+    $sports = $sportsStatement->fetchAll();
+} else {
+    $sports = $pdo->query($sportsQuery . " ORDER BY s.name")->fetchAll();
+}
 
 require_once 'includes/header.php';
 ?>
@@ -192,7 +225,7 @@ require_once 'includes/header.php';
             <h2 class="box-title mb-1">Explore Sports</h2>
             <span class="badge bg-primary"><?= count($sports) ?> sports</span>
         </div>
-        <?php if (isAdmin()): ?>
+        <?php if (isUserManager()): ?>
             <button type="button" class="btn btn-primary flex-shrink-0"
                     data-bs-toggle="modal" data-bs-target="#addSportModal">
                 <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Add Sport
@@ -237,7 +270,7 @@ require_once 'includes/header.php';
                                 <?php else: ?>
                                     <h3 class="h5 fw-bold text-dark"><?= e($sport['name']) ?></h3>
                                 <?php endif; ?>
-                                <?php if (isAdmin()): ?>
+                                <?php if (isUserManager()): ?>
                                     <span class="badge bg-<?= $isSportActive ? 'success' : 'secondary' ?>">
                                         <?= $isSportActive ? 'Active' : 'Inactive' ?>
                                     </span>
@@ -252,7 +285,7 @@ require_once 'includes/header.php';
                                     </a>
                                 <?php endif; ?>
                             </div>
-                            <?php if (isAdmin()): ?>
+                            <?php if (isUserManager()): ?>
                                 <div class="sport-card-actions d-flex flex-wrap gap-2 mt-3">
                                     <button type="button" class="btn btn-sm btn-outline-primary"
                                             data-bs-toggle="modal"
@@ -283,7 +316,7 @@ require_once 'includes/header.php';
     </div>
 </div>
 
-<?php if (isAdmin()): ?>
+<?php if (isUserManager()): ?>
     <?php foreach ($sports as $sport): ?>
         <div class="modal fade" id="editSportModal<?= (int)$sport['id'] ?>" tabindex="-1"
              aria-labelledby="editSportModalLabel<?= (int)$sport['id'] ?>" aria-hidden="true"
@@ -336,7 +369,9 @@ require_once 'includes/header.php';
             </div>
         </div>
     <?php endforeach; ?>
+<?php endif; ?>
 
+<?php if (isUserManager()): ?>
     <div class="modal fade" id="addSportModal" tabindex="-1"
          aria-labelledby="addSportModalLabel" aria-hidden="true"
          <?= $addSportModalOpen ? 'data-open-on-load="true"' : '' ?>>

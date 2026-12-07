@@ -24,7 +24,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-<script src="<?= $basePath ?>assets/js/app.js"></script>
+<script src="<?= $basePath ?>assets/js/app.js?v=<?= (int)filemtime(__DIR__ . '/../assets/js/app.js') ?>"></script>
 
 <!-- Nepali Date Picker -->
 <script src="<?= $basePath ?>assets/js/nepaliDatePicker.min.js"></script>

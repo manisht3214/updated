@@ -8,6 +8,29 @@ requireLogin();
 
 ensureDefTeamsSchema($pdo);
 
+$currentUser = currentUser() ?? [];
+$userType = (string)($currentUser['user_type'] ?? '');
+if (!in_array($userType, ['1', '2', '3'], true)) {
+    http_response_code(403);
+    exit('Access denied.');
+}
+$assignedSportId = null;
+if ($userType === '3') {
+    $sportsType = $currentUser['sports_type'] ?? null;
+    $sportsType = is_scalar($sportsType) ? trim((string)$sportsType) : '';
+    if ($sportsType === '' || !ctype_digit($sportsType) || (int)$sportsType < 1) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
+    $assignedSportId = (int)$sportsType;
+}
+$canManagePlayers = in_array($userType, ['1', '2', '3'], true);
+$personDeleteCsrfToken = '';
+if ($canManagePlayers) {
+    $personDeleteCsrfToken = $_SESSION['person_delete_csrf_token'] ?? bin2hex(random_bytes(32));
+    $_SESSION['person_delete_csrf_token'] = $personDeleteCsrfToken;
+}
+
 $pageTitle = 'Sportsman Directory';
 $directoryPhoto = static function ($photo) {
     $filename = basename((string)$photo);
@@ -22,23 +45,47 @@ $directoryPhoto = static function ($photo) {
             return $directory . rawurlencode($filename);
         }
     }
-
     return '';
 };
 
-$sports = $pdo->query("
-    SELECT id, name, slug
-    FROM tbl_sports
-    WHERE status = 1
-    ORDER BY name
-")->fetchAll();
+if ($assignedSportId !== null) {
+    $sportsStmt = $pdo->prepare("
+        SELECT id, name, slug
+        FROM tbl_sports
+        WHERE status = 1 AND id = ?
+        ORDER BY name
+    ");
+    $sportsStmt->execute([$assignedSportId]);
+    $sports = $sportsStmt->fetchAll();
+    if (!$sports) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
 
-$categories = $pdo->query("
-    SELECT id, name, slug
-    FROM tbl_categories
-    WHERE entity_type = 'person'
-    ORDER BY name
-")->fetchAll();
+    $categoriesStmt = $pdo->prepare("
+        SELECT DISTINCT c.id, c.name, c.slug
+        FROM tbl_categories c
+        INNER JOIN sport_categories sc ON sc.category_id = c.id
+        WHERE c.entity_type = 'person' AND sc.sport_id = ?
+        ORDER BY c.name
+    ");
+    $categoriesStmt->execute([$assignedSportId]);
+    $categories = $categoriesStmt->fetchAll();
+} else {
+    $sports = $pdo->query("
+        SELECT id, name, slug
+        FROM tbl_sports
+        WHERE status = 1
+        ORDER BY name
+    ")->fetchAll();
+
+    $categories = $pdo->query("
+        SELECT id, name, slug
+        FROM tbl_categories
+        WHERE entity_type = 'person'
+        ORDER BY name
+    ")->fetchAll();
+}
 
 $nationalities = $pdo->query("
     SELECT country
@@ -58,13 +105,25 @@ $departmentOptions = $pdo->query("
     FROM def_department
     ORDER BY OFFICE_UNICODE, OFFCODE
 ")->fetchAll();
-$teamOptions = $pdo->query("
-    SELECT dt.id, dt.team_name, dt.abbreviation, do.name AS organization_name
-    FROM def_teams dt
-    LEFT JOIN def_organizations do ON do.id = dt.organization_id
-    WHERE dt.is_active = 'Y'
-    ORDER BY dt.team_name
-")->fetchAll();
+if ($assignedSportId === null) {
+    $teamOptions = $pdo->query("
+        SELECT dt.id, dt.team_name, dt.abbreviation, do.name AS organization_name
+        FROM def_teams dt
+        LEFT JOIN def_organizations do ON do.id = dt.organization_id
+        WHERE dt.is_active = 'Y'
+        ORDER BY dt.team_name
+    ")->fetchAll();
+} else {
+    $teamOptionsStmt = $pdo->prepare("
+        SELECT dt.id, dt.team_name, dt.abbreviation, do.name AS organization_name
+        FROM def_teams dt
+        LEFT JOIN def_organizations do ON do.id = dt.organization_id
+        WHERE dt.is_active = 'Y' AND dt.sports_id = ?
+        ORDER BY dt.team_name
+    ");
+    $teamOptionsStmt->execute([$assignedSportId]);
+    $teamOptions = $teamOptionsStmt->fetchAll();
+}
 $addPersonCsrfToken = $_SESSION['add_person_csrf_token'] ?? bin2hex(random_bytes(32));
 $_SESSION['add_person_csrf_token'] = $addPersonCsrfToken;
 $addPersonError = '';
@@ -114,6 +173,12 @@ if ($athleticsId > 0) {
         $addPersonValues['category_id'] = $playersCategoryId;
     }
 }
+if ($assignedSportId !== null) {
+    $addPersonValues['sport_id'] = $assignedSportId;
+    if ($categories) {
+        $addPersonValues['category_id'] = (int)$categories[0]['id'];
+    }
+}
 $categorySportIds = [];
 $categorySportStmt = $pdo->query("
     SELECT category_id, sport_id
@@ -123,9 +188,6 @@ foreach ($categorySportStmt->fetchAll() as $relation) {
     $categorySportIds[(int)$relation['category_id']][] = (int)$relation['sport_id'];
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
-
-    requireAdmin('login.php');
-
     $addPersonModalOpen = true;
     if (
         !isset($_POST['csrf_token'])
@@ -182,6 +244,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_person'])) {
 
         if ($name === '' || $slug === '' || $sportId < 1 || $categoryId < 1) {
             $addPersonError = 'Enter a name and choose a sport and role.';
+        } elseif ($assignedSportId !== null && $sportId !== $assignedSportId) {
+            $addPersonError = 'Choose a role and sport within your assigned sport.';
         } elseif (strlen($addPersonValues['personal_number']) > 50) {
             $addPersonError = 'Personal number must be 50 characters or fewer.';
         } elseif (($rankCodeInput !== '' && $rankCode === null) || ($offcodeInput !== '' && $offcode === null)) {
@@ -233,8 +297,12 @@ exit;
                 }
             }
             if ($addPersonError === '' && $teamId !== null) {
-                $teamCheck = $pdo->prepare("SELECT COUNT(*) FROM def_teams WHERE id = ? AND is_active = 'Y'");
-                $teamCheck->execute([$teamId]);
+                $teamCheck = $pdo->prepare("
+                    SELECT COUNT(*)
+                    FROM def_teams
+                    WHERE id = ? AND is_active = 'Y' AND sports_id = ?
+                ");
+                $teamCheck->execute([$teamId, $sportId]);
                 if (!(int)$teamCheck->fetchColumn()) {
                     $addPersonError = 'Choose an active team or club.';
                 }
@@ -419,7 +487,7 @@ if ($q !== '') {
         OR dt.team_name LIKE ?
     )";
     $term = '%' . $q . '%';
-    $params = array_merge($params, array_fill(0, 12, $term));
+    $params = array_merge($params, array_fill(0, 15, $term));
 }
 
 if ($sportFilter > 0) {
@@ -430,6 +498,11 @@ if ($sportFilter > 0) {
 if ($categoryFilter > 0) {
     $where[] = 'ps.category_id = ?';
     $params[] = $categoryFilter;
+}
+
+if ($assignedSportId !== null) {
+    $where[] = 'ps.sport_id = ?';
+    $params[] = $assignedSportId;
 }
 
 $whereSql = implode(' AND ', $where);
@@ -447,6 +520,7 @@ $countStmt = $pdo->prepare("
         GROUP BY ps.person_id, ps.sport_id
     ) AS grouped_profiles
 ");
+
 $countStmt->execute($params);
 $totalRecords = (int)$countStmt->fetchColumn();
 $totalPages = max(1, (int)ceil($totalRecords / $perPage));
@@ -528,7 +602,7 @@ require_once 'includes/header.php';
                 <span class="badge bg-primary ms-1"><?= $activeFilterCount ?></span>
             <?php endif; ?>
         </button>
-        <?php if (isAdmin()): ?>
+        <?php if ($canManagePlayers): ?>
             <button type="button" class="btn btn-primary flex-shrink-0"
                     data-bs-toggle="modal" data-bs-target="#addPersonModal">
                 <i class="bi bi-person-plus me-1" aria-hidden="true"></i> Add Person
@@ -537,7 +611,7 @@ require_once 'includes/header.php';
     </div>
 </div>
 
-<?php if (isAdmin()): ?>
+<?php if ($canManagePlayers): ?>
     <div class="modal fade" id="addPersonModal" tabindex="-1"
          aria-labelledby="addPersonModalLabel" aria-hidden="true"
          <?= $addPersonModalOpen ? 'data-open-on-load="true"' : '' ?>>
@@ -826,6 +900,9 @@ require_once 'includes/header.php';
                         <th scope="col">Contact</th>
                         <th scope="col">Status</th>
                         <th scope="col" class="text-end">Profile</th>
+                        <?php if ($canManagePlayers): ?>
+                            <th scope="col" class="text-end">Actions</th>
+                        <?php endif; ?>
                     </tr>
                 </thead>
                 <tbody>
@@ -884,6 +961,26 @@ require_once 'includes/header.php';
                         <span class="d-none d-md-inline ms-1">View</span>
                     </a>
                 </td>
+                <?php if ($canManagePlayers): ?>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-sm btn-outline-secondary"
+                           href="admin/edit-person.php?id=<?= (int)$person['id'] ?>">
+                            <i class="bi bi-pencil" aria-hidden="true"></i>
+                            <span class="d-none d-md-inline ms-1">Edit</span>
+                        </a>
+                        <form method="POST" action="admin/delete-person.php" class="d-inline"
+                              data-swal-confirm
+                              data-swal-title="Delete <?= e($person['full_name']) ?>?"
+                              data-swal-text="This action cannot be undone.">
+                            <input type="hidden" name="id" value="<?= (int)$person['id'] ?>">
+                            <input type="hidden" name="csrf_token" value="<?= e($personDeleteCsrfToken) ?>">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-trash" aria-hidden="true"></i>
+                                <span class="d-none d-md-inline ms-1">Delete</span>
+                            </button>
+                        </form>
+                    </td>
+                <?php endif; ?>
             </tr>
         <?php endforeach; ?>
                 </tbody>
