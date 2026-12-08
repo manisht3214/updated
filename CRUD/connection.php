@@ -3,7 +3,7 @@
 try {
 
     $conn = new PDO(
-        "mysql:host=localhost;dbname=2_db;charset=utf8mb4",
+        "mysql:host=localhost;dbname=practice_db;charset=utf8mb4",
         "root",
         ""
     );
