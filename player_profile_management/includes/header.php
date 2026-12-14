@@ -72,6 +72,7 @@ function navActive($target) {
                         <ul class="dropdown-menu dropdown-menu-end">
                             <li><span class="dropdown-item text-muted small d-block px-4"><i class="bi bi-person-badge me-2"></i><?= e(ucfirst($currentUser['user_type'] ?? 'user')) ?></span></li>
                             <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="<?= $basePath ?>password.php"><i class="bi bi-key me-2"></i> Change Password</a></li>
                             <li><a class="dropdown-item" href="<?= $basePath ?>logout.php"><i class="bi bi-box-arrow-right me-2"></i> Logout</a></li>
                         </ul>
                     </li>
