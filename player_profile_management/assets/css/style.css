@@ -277,8 +277,22 @@ img {
 .main-header .user-menu-link {
     gap: 0.55rem;
 }
+.user-menu-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
 
-.user-avatar {
+.user-menu-link img {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    flex-shrink: 0;
+}
+
+/* .user-avatar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -290,7 +304,7 @@ img {
     background: rgba(255, 255, 255, 0.14);
     color: var(--color-white);
     font-size: 1rem;
-}
+} */
 
 .user-name {
     max-width: 10rem;
@@ -2074,11 +2088,11 @@ img {
         padding: 0.35rem 0.25rem;
     }
 
-    .user-avatar {
+    /* .user-avatar {
         width: 1.75rem;
         height: 1.75rem;
         flex-basis: 1.75rem;
-    }
+    } */
 
     .user-name {
         max-width: 4.5rem;

@@ -1,5 +1,6 @@
 <?php
 $basePath = str_contains($_SERVER['SCRIPT_NAME'], '/admin/') ? '../' : '';
+$baseRoot = "http://localhost/player_profile_management";
 $pageTitle = $pageTitle ?? 'Sports Directory';
 $currentUser = currentUser();
 $appToast = consumeAppToast();
@@ -23,6 +24,7 @@ function navActive($target) {
     global $navActive;
     return str_replace(['-', '_'], '', $navActive) === str_replace(['-', '_'], '', $target) ? ' active' : '';
 }
+
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -66,11 +68,11 @@ function navActive($target) {
                 <?php if (isLoggedIn()): ?>
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle user-menu-link" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                            <span class="user-avatar" aria-hidden="true"><i class="bi bi-person-fill"></i></span>
+                            <span class="user-avatar"><img src="<?= $baseRoot ?>/assets/uploads/avatar.PNG" alt="Profile"></span>
                             <span class="user-name"><?= e($currentUser['name'] ?? 'User') ?></span>
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end">
-                            <li><span class="dropdown-item text-muted small d-block px-4"><i class="bi bi-person-badge me-2"></i><?= e(ucfirst($currentUser['user_type'] ?? 'user')) ?></span></li>
+                            <li><span class="dropdown-item text-muted small d-block px-4"><i class="bi bi-person-circle"></i><?= e(ucfirst($currentUser['user_type'] ?? 'user')) ?></span></li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="<?= $basePath ?>password.php"><i class="bi bi-key me-2"></i> Change Password</a></li>
                             <li><a class="dropdown-item" href="<?= $basePath ?>logout.php"><i class="bi bi-box-arrow-right me-2"></i> Logout</a></li>

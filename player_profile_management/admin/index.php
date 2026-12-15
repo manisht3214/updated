@@ -204,7 +204,7 @@ $counts = [
     'Organizations' => $pdo->query("SELECT COUNT(*) FROM def_organizations")->fetchColumn()
 ];
 
-require_once '../includes/header.php';
+require_once dirname(__DIR__, 1) . '/includes/header.php';
 ?>
 
 <h2 class="fw-bold mb-2">Directory overview</h2>

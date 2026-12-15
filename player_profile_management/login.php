@@ -104,6 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             font-size: 1.75rem;
         }
     </style>
+
 </head>
 <body class="login-standalone">
 <?php require __DIR__ . '/includes/loader.php'; ?>
