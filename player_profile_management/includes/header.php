@@ -150,7 +150,7 @@ function navActive($target) {
     <!-- /.main-sidebar -->
     <button class="sidebar-backdrop" type="button" data-widget="sidebar-backdrop" aria-label="Close navigation menu" hidden></button>
 
-    <!-- Content Wrapper -->
+    Content Wrapper
     <div class="content-wrapper">
         <!-- Content Header -->
         <div class="content-header">

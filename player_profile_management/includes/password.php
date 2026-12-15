@@ -56,10 +56,6 @@ if(isset($_POST['update'])){
         }
         }
     
-
-
-
-
 ?>
 <form action="" method="POST">
 
