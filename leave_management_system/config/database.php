@@ -1,7 +1,7 @@
 <?php
 
 $host = 'localhost';
-$dbname = 'leave_calender_db';
+$dbname = 'leave_db';
 $username = 'root';
 $password = '';
 
@@ -12,7 +12,6 @@ try {
         $username,
         $password
     );
-    echo "Database connection Scuccessful";
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
