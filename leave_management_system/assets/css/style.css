@@ -286,7 +286,7 @@ body {
 
 .dashboard-stat-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 1rem;
     margin-top: 1.5rem;
 }
@@ -339,6 +339,8 @@ body {
 
 .dashboard-donut-chart {
     --leave-share: 0%;
+    --baksako-share: 0%;
+    --other-leave-share: 0%;
     display: grid;
     width: 240px;
     height: 240px;
@@ -402,6 +404,10 @@ body {
 
 .dashboard-donut-key-leave {
     background: #e58b5a;
+}
+
+.dashboard-donut-key-baksako {
+    background: #1d72df;
 }
 
 .dashboard-donut-key-available {
@@ -1538,6 +1544,10 @@ body,
 }
 
 .dashboard-stat-card:nth-child(3) {
+    background: #1d72df;
+}
+
+.dashboard-stat-card:nth-child(4) {
     background: #16a3bd;
 }
 
@@ -1546,11 +1556,19 @@ body,
 }
 
 .dashboard-donut-chart {
-    background: conic-gradient(#ef4444 0 var(--leave-share), #16a34a var(--leave-share) 100%);
+    background: conic-gradient(
+        #1d72df 0 var(--baksako-share),
+        #ef4444 var(--baksako-share) var(--other-leave-share),
+        #16a34a var(--other-leave-share) 100%
+    );
 }
 
 .dashboard-donut-key-leave {
     background: #ef4444;
+}
+
+.dashboard-donut-key-baksako {
+    background: #1d72df;
 }
 
 .dashboard-donut-key-available {
@@ -1618,6 +1636,18 @@ body,
     border: 1px solid #1558ad;
     color: #ffffff;
     background: #1d72df;
+}
+
+.leave-calendar-person-baksako {
+    border: 1px solid #1558ad;
+    color: #ffffff;
+    background: #1d72df;
+}
+
+.leave-calendar-person-other {
+    border: 1px solid #b91c1c;
+    color: #ffffff;
+    background: #dc2626;
 }
 
 .leave-type-add-form,

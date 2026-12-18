@@ -13,7 +13,7 @@ $totalEmployeeCount = (int) $pdo->query(
 )->fetchColumn();
 
 $leavePeriods = $pdo->query(
-    'SELECT l.name AS employee_id, l.leave_from, l.leave_to
+    'SELECT l.name AS employee_id, l.leave_type, l.leave_from, l.leave_to
      FROM tbl_leave l
      INNER JOIN tbl_employee e ON e.id = l.name'
 )->fetchAll();
@@ -46,15 +46,19 @@ require_once __DIR__ . '/../includes/header.php';
 
         <section class="dashboard-stat-grid" aria-label="Employee summary">
             <article class="dashboard-stat-card">
-                <p><i class="bi bi-people-fill" aria-hidden="true"></i> Total employees</p>
+                <p><i class="bi bi-people-fill" aria-hidden="true"></i> जम्मा संख्या</p>
                 <strong><?= $totalEmployeeCount ?></strong>
             </article>
             <article class="dashboard-stat-card">
-                <p><i class="bi bi-person-dash" aria-hidden="true"></i> On leave today</p>
+                <p><i class="bi bi-person-dash" aria-hidden="true"></i> बिदामा</p>
                 <strong id="dashboard-on-leave-count">Loading...</strong>
             </article>
             <article class="dashboard-stat-card">
-                <p><i class="bi bi-person-check" aria-hidden="true"></i> Available today</p>
+                <p><i class="bi bi-calendar2-check" aria-hidden="true"></i> बक्साको</p>
+                <strong id="dashboard-baksako-count">Loading...</strong>
+            </article>
+            <article class="dashboard-stat-card">
+                <p><i class="bi bi-person-check" aria-hidden="true"></i>खडा</p>
                 <strong id="dashboard-available-count">Loading...</strong>
             </article>
         </section>
@@ -81,12 +85,17 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="dashboard-donut-legend" aria-label="Chart legend">
                     <div class="dashboard-donut-legend-item">
                         <span class="dashboard-donut-key dashboard-donut-key-leave" aria-hidden="true"></span>
-                        <span>On leave today</span>
+                        <span>बिदामा</span>
                         <strong id="dashboard-on-leave-chart-count">Loading...</strong>
                     </div>
                     <div class="dashboard-donut-legend-item">
+                        <span class="dashboard-donut-key dashboard-donut-key-baksako" aria-hidden="true"></span>
+                        <span>बक्साको</span>
+                        <strong id="dashboard-baksako-chart-count">Loading...</strong>
+                    </div>
+                    <div class="dashboard-donut-legend-item">
                         <span class="dashboard-donut-key dashboard-donut-key-available" aria-hidden="true"></span>
-                        <span>Available today</span>
+                        <span>खडा</span>
                         <strong id="dashboard-available-chart-count">Loading...</strong>
                     </div>
                 </div>
@@ -109,9 +118,11 @@ document.addEventListener('DOMContentLoaded', function () {
     var leavePeriods = <?= $leavePeriodsJson ?>;
     var status = document.getElementById('dashboard-chart-status');
     var onLeaveCount = document.getElementById('dashboard-on-leave-count');
+    var baksakoCount = document.getElementById('dashboard-baksako-count');
     var availableCount = document.getElementById('dashboard-available-count');
     var donut = document.getElementById('dashboard-leave-donut');
     var onLeaveChartCount = document.getElementById('dashboard-on-leave-chart-count');
+    var baksakoChartCount = document.getElementById('dashboard-baksako-chart-count');
     var availableChartCount = document.getElementById('dashboard-available-chart-count');
 
     new NepaliDatePicker(currentBsDateInput, {
@@ -124,8 +135,10 @@ document.addEventListener('DOMContentLoaded', function () {
     var datePattern = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[0-2])$/;
     if (!datePattern.test(currentBsDate)) {
         onLeaveCount.textContent = 'Unavailable';
+        baksakoCount.textContent = 'Unavailable';
         availableCount.textContent = 'Unavailable';
         onLeaveChartCount.textContent = 'Unavailable';
+        baksakoChartCount.textContent = 'Unavailable';
         availableChartCount.textContent = 'Unavailable';
         donut.classList.add('dashboard-donut-empty');
         donut.setAttribute('aria-label', 'Employee leave chart unavailable');
@@ -135,23 +148,46 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     var employeesOnLeave = new Set();
+    var employeesOnBaksakoLeave = new Set();
+    var employeesOnOtherLeave = new Set();
     leavePeriods.forEach(function (leave) {
         if (leave.leave_from <= currentBsDate && leave.leave_to >= currentBsDate) {
-            employeesOnLeave.add(String(leave.employee_id));
+            var employeeId = String(leave.employee_id);
+            employeesOnLeave.add(employeeId);
+            var leaveType = String(leave.leave_type || '').trim();
+            if (leaveType === 'बक्साको' || leaveType === 'बक्सको') {
+                employeesOnBaksakoLeave.add(employeeId);
+            } else {
+                employeesOnOtherLeave.add(employeeId);
+            }
+        }
+    });
+
+    employeesOnOtherLeave.forEach(function (employeeId) {
+        if (employeesOnBaksakoLeave.has(employeeId)) {
+            employeesOnOtherLeave.delete(employeeId);
         }
     });
 
     var leaveCount = employeesOnLeave.size;
+    var baksakoLeaveCount = employeesOnBaksakoLeave.size;
+    var otherLeaveCount = employeesOnOtherLeave.size;
     var availableEmployeeCount = Math.max(totalEmployeeCount - leaveCount, 0);
-    var leavePercentage = totalEmployeeCount > 0
-        ? (leaveCount / totalEmployeeCount) * 100
+    var baksakoPercentage = totalEmployeeCount > 0
+        ? (baksakoLeaveCount / totalEmployeeCount) * 100
+        : 0;
+    var otherLeavePercentage = totalEmployeeCount > 0
+        ? (otherLeaveCount / totalEmployeeCount) * 100
         : 0;
 
     onLeaveCount.textContent = String(leaveCount);
+    baksakoCount.textContent = String(baksakoLeaveCount);
     availableCount.textContent = String(availableEmployeeCount);
     onLeaveChartCount.textContent = String(leaveCount);
+    baksakoChartCount.textContent = String(baksakoLeaveCount);
     availableChartCount.textContent = String(availableEmployeeCount);
-    donut.style.setProperty('--leave-share', leavePercentage + '%');
+    donut.style.setProperty('--baksako-share', baksakoPercentage + '%');
+    donut.style.setProperty('--other-leave-share', (baksakoPercentage + otherLeavePercentage) + '%');
     if (totalEmployeeCount === 0) {
         donut.classList.add('dashboard-donut-empty');
     }
@@ -159,6 +195,8 @@ document.addEventListener('DOMContentLoaded', function () {
         'aria-label',
         'Total employees: ' + totalEmployeeCount +
         ', on leave today: ' + leaveCount +
+        ', बक्साको today: ' + baksakoLeaveCount +
+        ', other leave today: ' + otherLeaveCount +
         ', available today: ' + availableEmployeeCount
     );
     document.getElementById('dashboard-chart-date').textContent =

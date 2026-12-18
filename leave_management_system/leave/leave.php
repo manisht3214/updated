@@ -134,20 +134,24 @@ if (!is_string($submittedToken) || !hash_equals($_SESSION['csrf_token'], $submit
 }
 
 $employees = $pdo->query(
-    'SELECT e.id, e.sn, e.full_name, r.`rank` AS rank_name
+    'SELECT e.id, e.sn, e.full_name, r.short_name AS rank_name
      FROM tbl_employee e
-     LEFT JOIN tbl_rank r ON r.id = e.rank_id
-     ORDER BY e.sn ASC'
+     LEFT JOIN tbl_rank r ON r.rank_id = e.rank_id
+     ORDER BY r.rank_id IS NULL ASC, r.rank_id ASC, e.sn ASC, e.id ASC'
 )->fetchAll();
 
 $leaveRecords = $pdo->query(
-    'SELECT l.id, l.name AS employee_id, e.sn, e.full_name,
-            r.`rank` AS rank_name, l.leave_type, l.leave_from, l.leave_to
-     FROM tbl_leave l
-     LEFT JOIN tbl_employee e ON e.id = l.name
-     LEFT JOIN tbl_rank r ON r.id = e.rank_id
-     ORDER BY l.id DESC
-     LIMIT 5'
+    'SELECT l.id, l.employee_id, e.sn, e.full_name,
+            r.short_name AS rank_name, l.leave_type, l.leave_from, l.leave_to
+     FROM (
+         SELECT id, name AS employee_id, leave_type, leave_from, leave_to
+         FROM tbl_leave
+         ORDER BY id DESC
+         LIMIT 5
+     ) l
+     LEFT JOIN tbl_employee e ON e.id = l.employee_id
+     LEFT JOIN tbl_rank r ON r.rank_id = e.rank_id
+     ORDER BY r.rank_id IS NULL ASC, r.rank_id ASC, e.sn ASC, l.id DESC'
 )->fetchAll();
 
 $pageTitle = 'Leave';
@@ -199,7 +203,11 @@ require_once __DIR__ . '/../includes/header.php';
                             <option value="">Select an employee</option>
                             <?php foreach ($employees as $employee): ?>
                                 <option value="<?= htmlspecialchars((string) $employee['id'], ENT_QUOTES, 'UTF-8') ?>">
-                                    <?= htmlspecialchars($employee['full_name'], ENT_QUOTES, 'UTF-8') ?>
+                                    <?= htmlspecialchars(
+                                        ($employee['rank_name'] ?? 'Not assigned') . ' ' . $employee['full_name'],
+                                        ENT_QUOTES,
+                                        'UTF-8'
+                                    ) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -259,9 +267,10 @@ require_once __DIR__ . '/../includes/header.php';
                     </thead>
                     <tbody>
                         <?php if ($leaveRecords): ?>
+                            <?php $serialNumber = 1; ?>
                             <?php foreach ($leaveRecords as $leave): ?>
                                 <tr>
-                                    <td><?= htmlspecialchars($leave['sn'] !== null ? (string) $leave['sn'] : '-', ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td><?= $serialNumber++ ?></td>
                                     <td><?= htmlspecialchars($leave['rank_name'] ?? 'Not assigned', ENT_QUOTES, 'UTF-8') ?></td>
                                     <td><?= htmlspecialchars($leave['full_name'] ?? 'Employee #' . $leave['employee_id'], ENT_QUOTES, 'UTF-8') ?></td>
                                     <td><?= htmlspecialchars($leave['leave_type'] ?? 'Not specified', ENT_QUOTES, 'UTF-8') ?></td>

@@ -143,11 +143,20 @@ document.addEventListener('DOMContentLoaded', function () {
                 var name = document.createElement('span');
                 name.className = 'leave-calendar-person';
                 var fullName = String(leave.full_name || '').trim();
-                name.textContent = fullName
+                var leaveType = String(leave.leave_type || 'Leave').trim();
+                var displayName = fullName
                     ? fullName.split(/\s+/)[0]
                     : 'Employee #' + leave.employee_id;
-                name.title = (leave.leave_type || 'Leave') + ': ' +
+                name.textContent = leaveType === 'बक्साको'
+                    ? displayName + ' (' + leaveType + ')'
+                    : displayName;
+                name.title = leaveType + ': ' +
                     leave.leave_from + ' to ' + leave.leave_to;
+                name.classList.add(
+                    leaveType === 'बक्साको' || leaveType === 'बक्सको'
+                        ? 'leave-calendar-person-baksako'
+                        : 'leave-calendar-person-other'
+                );
                 peopleList.appendChild(name);
             });
 

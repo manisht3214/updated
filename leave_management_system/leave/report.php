@@ -57,9 +57,9 @@ if ($employeeValue !== '') {
 }
 
 $employees = $pdo->query(
-    'SELECT e.id, e.sn, e.full_name, r.`rank` AS rank_name
+    'SELECT e.id, e.sn, e.full_name, r.short_name AS rank_name
      FROM tbl_employee e
-     LEFT JOIN tbl_rank r ON r.id = e.rank_id
+     LEFT JOIN tbl_rank r ON r.rank_id = e.rank_id
      ORDER BY e.sn ASC'
 )->fetchAll();
 
@@ -68,10 +68,10 @@ $datePattern = $period === 'monthly'
     : $yearValue . '-%';
 
 $sql = 'SELECT e.id AS employee_id, e.sn, e.full_name,
-               r.`rank` AS rank_name,
+               r.short_name AS rank_name,
                l.id AS leave_id, l.leave_type, l.leave_from, l.leave_to
         FROM tbl_employee e
-        LEFT JOIN tbl_rank r ON r.id = e.rank_id
+        LEFT JOIN tbl_rank r ON r.rank_id = e.rank_id
         LEFT JOIN tbl_leave l ON l.name = e.id AND l.leave_from LIKE :date_pattern';
 $params = ['date_pattern' => $datePattern];
 

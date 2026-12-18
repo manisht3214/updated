@@ -36,7 +36,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
     } else {
-        $fullName = trim($_POST['full_name'] ?? '');
+        $rawFullName = $_POST['full_name'] ?? '';
+        $fullName = is_string($rawFullName) ? trim($rawFullName) : '';
         $rawComputerNo = $_POST['computer_no'] ?? '';
         $computerNo = is_string($rawComputerNo) ? trim($rawComputerNo) : '';
         $rawRankId = $_POST['rank_id'] ?? '';
@@ -46,12 +47,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($fullName === '') {
             $error = 'Employee name is required.';
+        } elseif (preg_match('/\A[A-Za-z ]+\z/', $fullName) !== 1) {
+            $error = 'Employee name must use English letters only.';
         } elseif (!preg_match('/\A[0-9]{1,6}\z/', $computerNo)) {
             $error = 'Personal No. must contain 1 to 6 digits.';
         } elseif ($rankId === false || $rankId < 1) {
             $error = 'Please select a rank.';
         } else {
-            $rankQuery = $pdo->prepare('SELECT id FROM tbl_rank WHERE id = :id');
+            $rankQuery = $pdo->prepare('SELECT rank_id FROM tbl_rank WHERE rank_id = :id');
             $rankQuery->execute(['id' => $rankId]);
 
             $computerQuery = $pdo->prepare(
@@ -96,16 +99,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $ranks = $pdo->query(
-    'SELECT id, `rank` AS rank_name FROM tbl_rank ORDER BY `rank`'
+    'SELECT rank_id AS id, short_name AS rank_name FROM tbl_rank ORDER BY rank_id ASC'
 )->fetchAll();
 
 if ($employeeSearch !== '') {
     $statement = $pdo->prepare(
-        'SELECT e.id, e.sn, e.computer_no, e.full_name, r.`rank` AS rank_name
+        'SELECT e.id, e.sn, e.computer_no, e.full_name, r.short_name AS rank_name
          FROM tbl_employee e
-         LEFT JOIN tbl_rank r ON r.id = e.rank_id
+         LEFT JOIN tbl_rank r ON r.rank_id = e.rank_id
          WHERE e.full_name LIKE :search_name OR e.computer_no LIKE :search_computer
-         ORDER BY e.sn ASC, e.id ASC'
+         ORDER BY r.rank_id IS NULL ASC, r.rank_id ASC, e.sn ASC, e.id ASC'
     );
     $searchPattern = '%' . $employeeSearch . '%';
     $statement->execute([
@@ -114,10 +117,10 @@ if ($employeeSearch !== '') {
     ]);
 } else {
     $statement = $pdo->query(
-        'SELECT e.id, e.sn, e.computer_no, e.full_name, r.`rank` AS rank_name
+        'SELECT e.id, e.sn, e.computer_no, e.full_name, r.short_name AS rank_name
          FROM tbl_employee e
-         LEFT JOIN tbl_rank r ON r.id = e.rank_id
-        ORDER BY e.sn ASC, e.id ASC'
+         LEFT JOIN tbl_rank r ON r.rank_id = e.rank_id
+        ORDER BY r.rank_id IS NULL ASC, r.rank_id ASC, e.sn ASC, e.id ASC'
     );
 }
 
@@ -197,7 +200,9 @@ require_once __DIR__ . '/../includes/header.php';
                         id="full_name"
                         name="full_name"
                         maxlength="50"
+                        pattern="[A-Za-z ]+"
                         placeholder="Enter employee name"
+                        title="Enter the employee name using English letters only."
                         required
                     >
                 </div>
